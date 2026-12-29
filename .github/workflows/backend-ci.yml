@@ -1,0 +1,74 @@
+name: StockFlow Backend CI
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "backend/**"
+      - "packages/shared/**"
+      - "pnpm-lock.yaml"
+      - ".github/workflows/backend-ci.yml"
+  pull_request:
+    paths:
+      - "backend/**"
+      - "packages/shared/**"
+      - "pnpm-lock.yaml"
+      - ".github/workflows/backend-ci.yml"
+
+jobs:
+  verify-backend:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: stockflow
+          POSTGRES_PASSWORD: stockflow_ci_password
+          POSTGRES_DB: stockflow
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd="pg_isready -U stockflow -d stockflow"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck & build shared contracts
+        working-directory: packages/shared
+        run: npm run typecheck && npm run build
+
+      - name: Apply Drizzle + pgvector migrations
+        working-directory: backend
+        env:
+          DATABASE_URL: postgresql://stockflow:stockflow_ci_password@localhost:5433/stockflow
+        run: npm run db:migrate
+
+      - name: Typecheck, Unit Test & Build NestJS Backend
+        working-directory: backend
+        run: npm run typecheck && npm test && npm run build
+
+      - name: Run Full End-to-End Integration, Concurrency & RAG Verification Suite
+        working-directory: backend
+        env:
+          DATABASE_URL: postgresql://stockflow:stockflow_ci_password@localhost:5433/stockflow
+          JWT_SECRET: stockflow_ci_test_jwt_secret_32_characters_min
+        run: npm run verify:all
