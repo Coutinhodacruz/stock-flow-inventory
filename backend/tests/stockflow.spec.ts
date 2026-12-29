@@ -10,10 +10,8 @@ import {
 } from "../src/common/money.js";
 import { generateOrderPdfBuffer } from "../src/common/pdf.util.js";
 import { computeLocalFeatureEmbedding } from "../src/copilot/embeddings.util.js";
-import {
-  chunkDocumentText,
-  extractTextFromPdfBuffer,
-} from "../src/copilot/pdf-text.util.js";
+import { extractTextFromPdfBuffer, chunkDocumentText } from "../src/copilot/pdf-text.util.js";
+import { OPENAPI_SPEC } from "../src/docs/openapi.spec.js";
 import { detectVerifiedImageFormat } from "../src/uploads/image-signature.util.js";
 import { createS3PresignedPutUrl } from "../src/uploads/s3-presign.util.js";
 
@@ -158,6 +156,30 @@ describe("StockFlow Backend Core Unit Suite", () => {
     expect(signed.uploadUrl).toContain("X-Amz-Signature=");
     expect(signed.publicUrl).toBe(
       "https://cdn.stockflow.app/products/ws-1/photo.png",
+    );
+  });
+
+  it("exports a valid OpenAPI 3.0.3 spec covering all core endpoints and security schemes", () => {
+    expect(OPENAPI_SPEC.openapi).toBe("3.0.3");
+    expect(OPENAPI_SPEC.components.securitySchemes).toHaveProperty("BearerAuth");
+    expect(OPENAPI_SPEC.components.securitySchemes).toHaveProperty(
+      "WebhookHmacAuth",
+    );
+    expect(OPENAPI_SPEC.paths).toHaveProperty("/auth/demo");
+    expect(OPENAPI_SPEC.paths).toHaveProperty(
+      "/workspaces/{workspaceId}/dashboard",
+    );
+    expect(OPENAPI_SPEC.paths).toHaveProperty(
+      "/workspaces/{workspaceId}/ledger/movements",
+    );
+    expect(OPENAPI_SPEC.paths).toHaveProperty(
+      "/workspaces/{workspaceId}/sales-orders/{orderId}/invoice.pdf",
+    );
+    expect(OPENAPI_SPEC.paths).toHaveProperty(
+      "/workspaces/{workspaceId}/copilot/chat/stream",
+    );
+    expect(OPENAPI_SPEC.paths).toHaveProperty(
+      "/webhooks/workspaces/{workspaceId}/pos",
     );
   });
 });

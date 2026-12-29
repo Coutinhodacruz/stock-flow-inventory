@@ -2,6 +2,10 @@
 
 Multi-tenant B2B Inventory, Order Management & AI Co-Pilot backend built with **NestJS 12**, **Drizzle ORM**, **PostgreSQL 16 (`pgvector`)**, and **Zod**.
 
+> **Interactive API Docs (Swagger UI):** Start the backend (`npm run dev`) and open **`http://localhost:4000/docs`** (or import **`http://localhost:4000/openapi.json`** into Postman, Insomnia, or `openapi-typescript`).  
+> **Frontend Integration (Dominic):** Start with [**FRONTEND_HANDOFF.md**](./FRONTEND_HANDOFF.md) for 60-second setup, 1-click demo auth, role visibility rules, TanStack `useInfiniteQuery` ledger pagination, authenticated PDF Blob downloads, and the `POST` SSE streaming AI Co-Pilot snippet.  
+> **Architecture & Security:** See [**ARCHITECTURE_AND_SECURITY.md**](./ARCHITECTURE_AND_SECURITY.md) for ERD cardinalities, UML Class/Use-Case diagrams, tradeoffs, and the red-team security audit.
+
 ---
 
 ## 1. System Architecture
