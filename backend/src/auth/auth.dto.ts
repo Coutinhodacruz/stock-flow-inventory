@@ -1,0 +1,35 @@
+import { z } from "zod";
+
+export const registerSchema = z.object({
+  email: z.string().trim().email("Must be a valid email address"),
+  password: z
+    .string()
+    .min(8, "Password must be at least 8 characters")
+    .max(128, "Password cannot exceed 128 characters"),
+  fullName: z
+    .string()
+    .trim()
+    .min(2, "Full name must be at least 2 characters")
+    .max(120),
+  workspaceName: z
+    .string()
+    .trim()
+    .min(2, "Workspace name must be at least 2 characters")
+    .max(100)
+    .optional(),
+  currencyCode: z
+    .string()
+    .trim()
+    .length(3, "Currency code must be a 3-letter ISO code (e.g. NGN, USD)")
+    .transform((v) => v.toUpperCase())
+    .default("NGN"),
+});
+
+export type RegisterInput = z.infer<typeof registerSchema>;
+
+export const loginSchema = z.object({
+  email: z.string().trim().email("Must be a valid email address"),
+  password: z.string().min(1, "Password is required"),
+});
+
+export type LoginInput = z.infer<typeof loginSchema>;

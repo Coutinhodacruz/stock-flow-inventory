@@ -6,6 +6,6 @@ export default defineConfig({
   out: "./drizzle",
   dialect: "postgresql",
   dbCredentials: {
-    url: process.env.DATABASE_URL ?? "postgresql://stockflow:stockflow_dev_password@localhost:5432/stockflow",
+    url: process.env.DATABASE_URL ?? "postgresql://stockflow:stockflow_dev_password@localhost:5433/stockflow",
   },
 });
