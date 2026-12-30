@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "dev": "pnpm -r --parallel run dev",
     "dev:frontend": "pnpm --filter @stockflow/frontend dev",
     "dev:backend": "pnpm --filter @stockflow/backend dev",
     "build": "pnpm -r build",
