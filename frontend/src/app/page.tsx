@@ -1,13 +1,19 @@
+'use client'
+
+import { useRouter } from 'next/navigation'
+import { LandingHero } from '@/components/onboarding/landing-hero'
+import { OnboardingNav } from '@/components/onboarding/onboarding-nav'
+
 export default function HomePage() {
+  const router = useRouter()
+
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center p-8">
-      <div className="max-w-xl text-center space-y-4">
-        <h1 className="text-4xl font-bold tracking-tight">StockFlow</h1>
-        <p className="text-muted-foreground">
-          Multi-tenant B2B Inventory &amp; Order Management SaaS with an AI
-          Inventory Co-Pilot.
-        </p>
-      </div>
+    <main className="onboarding-shell">
+      <OnboardingNav variant="landing" />
+      <LandingHero
+        onExploreDemo={() => router.push('/auth?mode=signup')}
+        onSignIn={() => router.push('/auth?mode=login')}
+      />
     </main>
-  );
+  )
 }
