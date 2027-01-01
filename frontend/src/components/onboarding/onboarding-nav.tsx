@@ -16,12 +16,12 @@ export function OnboardingNav({ variant }: OnboardingNavProps) {
       </Link>
       {variant === 'landing' ? (
         <div className="onboarding-nav-actions">
-          <span className="nav-prompt">Returning to the demo?</span>
+          <span className="nav-prompt">Already using StockFlow?</span>
           <Link className="onboarding-link-button" href="/auth?mode=login">
             Sign in
           </Link>
           <Link className="onboarding-nav-cta" href="/auth?mode=signup">
-            Explore the demo <ArrowRight size={15} />
+            Get started <ArrowRight size={15} />
           </Link>
         </div>
       ) : (
