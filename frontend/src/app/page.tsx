@@ -11,7 +11,7 @@ export default function HomePage() {
     <main className="onboarding-shell">
       <OnboardingNav variant="landing" />
       <LandingHero
-        onExploreDemo={() => router.push('/auth?mode=signup')}
+        onGetStarted={() => router.push('/auth?mode=signup')}
         onSignIn={() => router.push('/auth?mode=login')}
       />
     </main>

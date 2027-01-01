@@ -3,7 +3,7 @@
 import { ArrowRight, BarChart3, Boxes, ClipboardCheck, PackageCheck, ShoppingCart, Truck } from 'lucide-react'
 
 type StockFlowLandingSectionsProps = {
-  onExploreDemo: () => void
+  onGetStarted: () => void
 }
 
 const capabilities = [
@@ -48,7 +48,7 @@ const outcomes = [
   'Give your team a shared view of daily inventory work',
 ]
 
-export default function StockFlowLandingSections({ onExploreDemo }: StockFlowLandingSectionsProps) {
+export default function StockFlowLandingSections({ onGetStarted }: StockFlowLandingSectionsProps) {
   return (
     <div className="landing-sections">
       <section className="landing-section" aria-labelledby="landing-capabilities-title">
@@ -98,11 +98,11 @@ export default function StockFlowLandingSections({ onExploreDemo }: StockFlowLan
 
       <section className="landing-close" aria-labelledby="landing-close-title">
         <div>
-          <span className="landing-section-kicker">TAKE A LOOK AROUND</span>
+          <span className="landing-section-kicker">GET STARTED TODAY</span>
           <h2 id="landing-close-title">See your inventory with a little more clarity.</h2>
-          <p>Explore the StockFlow demo with a sample workspace and example data.</p>
+          <p>Set up your workspace in minutes and bring products, orders, and suppliers into one place.</p>
         </div>
-        <button className="onboarding-primary" onClick={onExploreDemo}>Explore the demo <ArrowRight size={16} /></button>
+        <button className="onboarding-primary" onClick={onGetStarted}>Get started free <ArrowRight size={16} /></button>
       </section>
     </div>
   )

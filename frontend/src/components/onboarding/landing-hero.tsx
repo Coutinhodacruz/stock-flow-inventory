@@ -2,10 +2,10 @@ import { ArrowRight, BarChart3, Boxes, CircleCheck, Package, ShieldCheck, Truck 
 import StockFlowLandingSections from '@/components/stockflow-landing-section'
 
 export function LandingHero({
-  onExploreDemo,
+  onGetStarted,
   onSignIn,
 }: {
-  onExploreDemo: () => void
+  onGetStarted: () => void
   onSignIn: () => void
 }) {
   return (
@@ -25,11 +25,11 @@ export function LandingHero({
             early and make confident next moves.
           </p>
           <div className="landing-actions">
-            <button className="onboarding-primary" onClick={onExploreDemo}>
-              Explore the demo <ArrowRight size={16} />
+            <button className="onboarding-primary" onClick={onGetStarted}>
+              Get started free <ArrowRight size={16} />
             </button>
             <button className="onboarding-secondary" onClick={onSignIn}>
-              Sign in to the demo
+              Sign in
             </button>
           </div>
           <div className="landing-proof">
@@ -45,11 +45,11 @@ export function LandingHero({
         <div className="landing-visual" aria-label="Preview of the StockFlow inventory dashboard">
           <div className="visual-topline">
             <div>
-              <span className="visual-kicker">SAMPLE WORKSPACE</span>
+              <span className="visual-kicker">WORKSPACE OVERVIEW</span>
               <strong>Inventory at a glance</strong>
             </div>
             <span className="live-pill">
-              <i /> DEMO PREVIEW
+              <i /> LIVE SYNC
             </span>
           </div>
           <div className="visual-metrics">
@@ -110,7 +110,7 @@ export function LandingHero({
           </div>
         </div>
       </section>
-      <StockFlowLandingSections onExploreDemo={onExploreDemo} />
+      <StockFlowLandingSections onGetStarted={onGetStarted} />
     </>
   )
 }

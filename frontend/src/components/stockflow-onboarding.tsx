@@ -68,12 +68,12 @@ export default function StockFlowOnboarding() {
         </button>
         {screen === 'landing' ? (
           <div className="onboarding-nav-actions">
-            <span className="nav-prompt">Returning to the demo?</span>
+            <span className="nav-prompt">Already using StockFlow?</span>
             <button className="onboarding-link-button" onClick={() => begin('login')}>
               Sign in
             </button>
             <button className="onboarding-nav-cta" onClick={() => begin('signup')}>
-              Explore the demo <ArrowRight size={15} />
+              Get started <ArrowRight size={15} />
             </button>
           </div>
         ) : (
@@ -86,7 +86,7 @@ export default function StockFlowOnboarding() {
         )}
       </header>
 
-      {screen === 'landing' && <LandingHero onExploreDemo={() => begin('signup')} onSignIn={() => begin('login')} />}
+      {screen === 'landing' && <LandingHero onGetStarted={() => begin('signup')} onSignIn={() => begin('login')} />}
 
       {screen === 'auth' && (
         <AuthStep
