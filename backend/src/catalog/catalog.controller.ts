@@ -19,7 +19,7 @@ import type {
 import { CurrentUser } from "../auth/current-user.decorator.js";
 import { JwtAuthGuard } from "../auth/jwt-auth.guard.js";
 import { ZodValidationPipe } from "../common/pipes/zod-validation.pipe.js";
-import { Roles } from "../workspaces/roles.decorator.js";
+import { RequirePermissions } from "../workspaces/permissions.decorator.js";
 import { WorkspaceAccessGuard } from "../workspaces/workspace-access.guard.js";
 import { CurrentWorkspace } from "../workspaces/workspace-context.decorator.js";
 import {
@@ -54,7 +54,7 @@ export class CatalogController {
   // -------------------------------------------------------------------------
 
   @Post("suppliers")
-  @Roles("ADMIN", "MANAGER")
+  @RequirePermissions("suppliers:write")
   createSupplier(
     @CurrentWorkspace() ctx: WorkspaceRequestContext,
     @Body(new ZodValidationPipe(createSupplierSchema))
@@ -64,12 +64,13 @@ export class CatalogController {
   }
 
   @Get("suppliers")
+  @RequirePermissions("suppliers:read")
   listSuppliers(@CurrentWorkspace() ctx: WorkspaceRequestContext) {
     return this.catalogService.listSuppliers(ctx.workspaceId);
   }
 
   @Patch("suppliers/:supplierId")
-  @Roles("ADMIN", "MANAGER")
+  @RequirePermissions("suppliers:write")
   updateSupplier(
     @CurrentWorkspace() ctx: WorkspaceRequestContext,
     @Param("supplierId") supplierId: string,
@@ -88,7 +89,7 @@ export class CatalogController {
   // -------------------------------------------------------------------------
 
   @Post("products")
-  @Roles("ADMIN", "MANAGER")
+  @RequirePermissions("products:write")
   createProduct(
     @CurrentWorkspace() ctx: WorkspaceRequestContext,
     @CurrentUser() user: AuthenticatedUser,
@@ -97,21 +98,27 @@ export class CatalogController {
     return this.catalogService.createProduct(
       ctx.workspaceId,
       user.id,
-      ctx.role,
+      ctx.permissions,
       body,
     );
   }
 
   @Get("products")
+  @RequirePermissions("products:read")
   listProducts(
     @CurrentWorkspace() ctx: WorkspaceRequestContext,
     @Query(new ZodValidationPipe(listProductsQuerySchema))
     query: ListProductsQuery,
   ) {
-    return this.catalogService.listProducts(ctx.workspaceId, ctx.role, query);
+    return this.catalogService.listProducts(
+      ctx.workspaceId,
+      ctx.permissions,
+      query,
+    );
   }
 
   @Get("products/:productId")
+  @RequirePermissions("products:read")
   getProduct(
     @CurrentWorkspace() ctx: WorkspaceRequestContext,
     @Param("productId") productId: string,
@@ -119,12 +126,12 @@ export class CatalogController {
     return this.catalogService.getProductById(
       ctx.workspaceId,
       productId,
-      ctx.role,
+      ctx.permissions,
     );
   }
 
   @Patch("products/:productId")
-  @Roles("ADMIN", "MANAGER")
+  @RequirePermissions("products:write")
   updateProduct(
     @CurrentWorkspace() ctx: WorkspaceRequestContext,
     @Param("productId") productId: string,
@@ -134,7 +141,7 @@ export class CatalogController {
   }
 
   @Post("products/:productId/variants")
-  @Roles("ADMIN", "MANAGER")
+  @RequirePermissions("products:write")
   addVariant(
     @CurrentWorkspace() ctx: WorkspaceRequestContext,
     @CurrentUser() user: AuthenticatedUser,
@@ -145,18 +152,22 @@ export class CatalogController {
       ctx.workspaceId,
       productId,
       user.id,
-      ctx.role,
+      ctx.permissions,
       body,
     );
   }
 
   @Get("variants/low-stock")
+  @RequirePermissions("products:read")
   listLowStock(@CurrentWorkspace() ctx: WorkspaceRequestContext) {
-    return this.catalogService.listLowStockVariants(ctx.workspaceId, ctx.role);
+    return this.catalogService.listLowStockVariants(
+      ctx.workspaceId,
+      ctx.permissions,
+    );
   }
 
   @Patch("variants/:variantId")
-  @Roles("ADMIN", "MANAGER")
+  @RequirePermissions("products:write")
   updateVariant(
     @CurrentWorkspace() ctx: WorkspaceRequestContext,
     @Param("variantId") variantId: string,
@@ -165,7 +176,7 @@ export class CatalogController {
     return this.catalogService.updateVariant(
       ctx.workspaceId,
       variantId,
-      ctx.role,
+      ctx.permissions,
       body,
     );
   }
@@ -176,7 +187,7 @@ export class CatalogController {
 
   @Post("catalog/csv/import")
   @HttpCode(HttpStatus.OK)
-  @Roles("ADMIN", "MANAGER")
+  @RequirePermissions("catalog:import")
   importCsv(
     @CurrentWorkspace() ctx: WorkspaceRequestContext,
     @CurrentUser() user: AuthenticatedUser,
@@ -186,18 +197,22 @@ export class CatalogController {
     return this.catalogService.importCatalogCsv(
       ctx.workspaceId,
       user.id,
-      ctx.role,
+      ctx.permissions,
       body,
     );
   }
 
   @Get("catalog/csv/export")
+  @RequirePermissions("products:read")
   @Header("Content-Type", "text/csv; charset=utf-8")
   @Header(
     "Content-Disposition",
     'attachment; filename="stockflow-catalog-export.csv"',
   )
   exportCsv(@CurrentWorkspace() ctx: WorkspaceRequestContext) {
-    return this.catalogService.exportCatalogCsv(ctx.workspaceId, ctx.role);
+    return this.catalogService.exportCatalogCsv(
+      ctx.workspaceId,
+      ctx.permissions,
+    );
   }
 }

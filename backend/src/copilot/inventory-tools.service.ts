@@ -10,6 +10,14 @@ import {
   type Database,
 } from "../db/index.js";
 
+import {
+  hasPermission,
+  resolvePermissionList,
+  type Permission,
+} from "../workspaces/permissions.js";
+
+type RoleOrPermissions = WorkspaceRole | ReadonlyArray<Permission>;
+
 export interface StockoutForecastItem {
   variantId: string;
   sku: string;
@@ -139,9 +147,16 @@ export class InventoryToolsService {
 
   /**
    * Read-only SQL tool #2: Workspace-wide inventory health snapshot.
-   * Respects Profit-Margin RBAC: cost valuation is ONLY computed for `ADMIN`.
+   * Respects Profit-Margin RBAC: cost valuation is ONLY computed for callers holding `margins:read`.
    */
-  async getWorkspaceSnapshot(workspaceId: string, role: WorkspaceRole) {
+  async getWorkspaceSnapshot(
+    workspaceId: string,
+    roleOrPermissions: RoleOrPermissions,
+  ) {
+    const canReadMargins = hasPermission(
+      resolvePermissionList(roleOrPermissions),
+      "margins:read",
+    );
     const [totals] = await this.db
       .select({
         activeProductsCount: sql<number>`COUNT(DISTINCT ${products.id})::int`,
@@ -163,8 +178,9 @@ export class InventoryToolsService {
       totalUnitsInStock: Number(totals?.totalUnitsInStock ?? 0),
       lowStockVariantsCount: Number(totals?.lowStockVariantsCount ?? 0),
       retailStockValueMinor: Number(totals?.retailStockValueMinor ?? 0),
-      costStockValueMinor:
-        role === "ADMIN" ? Number(totals?.costStockValueMinor ?? 0) : null,
+      costStockValueMinor: canReadMargins
+        ? Number(totals?.costStockValueMinor ?? 0)
+        : null,
     };
   }
 
@@ -174,7 +190,7 @@ export class InventoryToolsService {
    */
   async findRelevantSkus(
     workspaceId: string,
-    role: WorkspaceRole,
+    roleOrPermissions: RoleOrPermissions,
     question: string,
   ) {
     const keywords = Array.from(
@@ -207,7 +223,7 @@ export class InventoryToolsService {
 
       return fallback.map((r) => ({
         productName: r.productName,
-        ...sanitizeVariantForRole(r.variant, role),
+        ...sanitizeVariantForRole(r.variant, roleOrPermissions),
       }));
     }
 
@@ -235,7 +251,7 @@ export class InventoryToolsService {
 
     return rows.map((r) => ({
       productName: r.productName,
-      ...sanitizeVariantForRole(r.variant, role),
+      ...sanitizeVariantForRole(r.variant, roleOrPermissions),
     }));
   }
 }

@@ -22,7 +22,7 @@ import {
   RateLimitGuard,
 } from "../common/guards/rate-limit.guard.js";
 import { ZodValidationPipe } from "../common/pipes/zod-validation.pipe.js";
-import { Roles } from "../workspaces/roles.decorator.js";
+import { RequirePermissions } from "../workspaces/permissions.decorator.js";
 import { WorkspaceAccessGuard } from "../workspaces/workspace-access.guard.js";
 import { CurrentWorkspace } from "../workspaces/workspace-context.decorator.js";
 import {
@@ -48,6 +48,7 @@ export class CopilotController {
   ) {}
 
   @Get("suggestions")
+  @RequirePermissions("copilot:use")
   getSuggestions() {
     return {
       suggestions: this.copilotService.getPromptSuggestions(),
@@ -55,7 +56,7 @@ export class CopilotController {
   }
 
   @Post("documents")
-  @Roles("ADMIN", "MANAGER")
+  @RequirePermissions("copilot:documents:write")
   ingestDocument(
     @CurrentWorkspace() ctx: WorkspaceRequestContext,
     @CurrentUser() user: AuthenticatedUser,
@@ -66,12 +67,13 @@ export class CopilotController {
   }
 
   @Get("documents")
+  @RequirePermissions("copilot:use")
   listDocuments(@CurrentWorkspace() ctx: WorkspaceRequestContext) {
     return this.copilotService.listDocuments(ctx.workspaceId);
   }
 
   @Delete("documents/:fileName")
-  @Roles("ADMIN", "MANAGER")
+  @RequirePermissions("copilot:documents:write")
   deleteDocument(
     @CurrentWorkspace() ctx: WorkspaceRequestContext,
     @CurrentUser() user: AuthenticatedUser,
@@ -86,6 +88,7 @@ export class CopilotController {
 
   @Post("chat")
   @HttpCode(HttpStatus.OK)
+  @RequirePermissions("copilot:use")
   @UseGuards(RateLimitGuard)
   @RateLimit({ keyPrefix: "copilot:chat", limit: 30, windowMs: 60_000 })
   chat(
@@ -95,7 +98,7 @@ export class CopilotController {
     return this.copilotService.chat(
       ctx.workspaceId,
       ctx.workspace,
-      ctx.role,
+      ctx.permissions,
       body,
     );
   }
@@ -106,6 +109,7 @@ export class CopilotController {
    */
   @Post("chat/stream")
   @HttpCode(HttpStatus.OK)
+  @RequirePermissions("copilot:use")
   @UseGuards(RateLimitGuard)
   @RateLimit({ keyPrefix: "copilot:stream", limit: 30, windowMs: 60_000 })
   async streamChat(
@@ -121,7 +125,7 @@ export class CopilotController {
     const result = await this.copilotService.chat(
       ctx.workspaceId,
       ctx.workspace,
-      ctx.role,
+      ctx.permissions,
       body,
     );
 

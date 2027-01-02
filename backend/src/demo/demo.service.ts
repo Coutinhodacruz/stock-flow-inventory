@@ -1,5 +1,5 @@
 import { Inject, Injectable } from "@nestjs/common";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { AuthService } from "../auth/auth.service.js";
 import type { WorkspaceRole } from "../auth/auth.types.js";
 import { signAccessToken } from "../auth/jwt.util.js";
@@ -23,15 +23,15 @@ const DEMO_USERS: Record<
   { email: string; fullName: string }
 > = {
   ADMIN: {
-    email: "demo.admin@stockflow.app",
+    email: "demo.admin@stockpulse.app",
     fullName: "Esther Founder (Demo Admin)",
   },
   MANAGER: {
-    email: "demo.manager@stockflow.app",
+    email: "demo.manager@stockpulse.app",
     fullName: "Tunde Operations (Demo Manager)",
   },
   VIEWER: {
-    email: "demo.viewer@stockflow.app",
+    email: "demo.viewer@stockpulse.app",
     fullName: "Amaka Sales Desk (Demo Viewer)",
   },
 };
@@ -68,6 +68,51 @@ export class DemoService {
     return this.seedingPromise;
   }
 
+  private async ensureDemoPersonaMemberships(workspaceId: string): Promise<void> {
+    const sharedDemoHash = await hashPassword("StockPulseDemo2027!");
+    const roleEntries = Object.entries(DEMO_USERS) as Array<
+      [WorkspaceRole, { email: string; fullName: string }]
+    >;
+
+    for (const [role, profile] of roleEntries) {
+      let [u] = await this.db
+        .select()
+        .from(users)
+        .where(eq(users.email, profile.email))
+        .limit(1);
+
+      if (!u) {
+        [u] = await this.db
+          .insert(users)
+          .values({
+            email: profile.email,
+            fullName: profile.fullName,
+            passwordHash: sharedDemoHash,
+          })
+          .returning();
+      }
+
+      const [membership] = await this.db
+        .select({ id: workspaceMembers.id })
+        .from(workspaceMembers)
+        .where(
+          and(
+            eq(workspaceMembers.workspaceId, workspaceId),
+            eq(workspaceMembers.userId, u.id),
+          ),
+        )
+        .limit(1);
+
+      if (!membership) {
+        await this.db.insert(workspaceMembers).values({
+          workspaceId,
+          userId: u.id,
+          role,
+        });
+      }
+    }
+  }
+
   private async seedIfMissing(): Promise<string> {
     const [existingWs] = await this.db
       .select({ id: workspaces.id })
@@ -76,10 +121,12 @@ export class DemoService {
       .limit(1);
 
     if (existingWs) {
+      // Idempotently ensure @stockpulse.app personas exist even on DBs seeded before the rebrand
+      await this.ensureDemoPersonaMemberships(existingWs.id);
       return existingWs.id;
     }
 
-    const sharedDemoHash = await hashPassword("StockFlowDemo2027!");
+    const sharedDemoHash = await hashPassword("StockPulseDemo2027!");
 
     // 1. Create the 3 role personas + PRO Demo Workspace inside a transaction
     const { workspaceId, adminUserId } = await this.db.transaction(
@@ -87,7 +134,7 @@ export class DemoService {
         const [ws] = await tx
           .insert(workspaces)
           .values({
-            name: "Lagos MegaMart & Tech Hub (Live Demo)",
+            name: "Lagos MegaMart & Tech Hub (StockPulse Demo)",
             slug: DEMO_WORKSPACE_SLUG,
             currencyCode: "NGN",
             subscriptionTier: "PRO",
@@ -272,6 +319,7 @@ export class DemoService {
       {
         partyName: "Yaba Co-Working & Gadgets Shop",
         partyEmail: "procurement@yabagadgets.ng",
+        channel: "WHATSAPP",
         notes: "Express dispatch rider delivery",
         items: [
           { variantId: blkChargerId, quantity: 14 },
@@ -299,7 +347,8 @@ export class DemoService {
       {
         partyName: "Zainab Boutique Pop-Up (Lekki Phase 1)",
         partyEmail: "zainab@lekkiboutique.ng",
-        notes: "WhatsApp order — awaiting Friday courier pickup",
+        channel: "INSTAGRAM",
+        notes: "Instagram DM order — awaiting Friday courier pickup",
         items: [{ variantId: dressMId, quantity: 7 }],
       },
     );

@@ -17,6 +17,7 @@ import {
 import type { LoginInput, RegisterInput } from "./auth.dto.js";
 import { signAccessToken } from "./jwt.util.js";
 import { hashPassword, verifyPassword } from "./password.util.js";
+import { resolveEffectivePermissions } from "../workspaces/permissions.js";
 
 // Pre-computed dummy scrypt hash equalizes login latency (~60ms) when an email does not exist,
 // preventing timing-based user enumeration attacks.
@@ -39,7 +40,7 @@ export class AuthService {
   constructor(@Inject(DRIZZLE_DB) private readonly db: Database) {}
 
   async listUserWorkspaces(userId: string) {
-    return this.db
+    const rows = await this.db
       .select({
         id: workspaces.id,
         name: workspaces.name,
@@ -47,12 +48,18 @@ export class AuthService {
         currencyCode: workspaces.currencyCode,
         subscriptionTier: workspaces.subscriptionTier,
         role: workspaceMembers.role,
+        permissionsOverride: workspaceMembers.permissionsOverride,
         joinedAt: workspaceMembers.invitedAt,
       })
       .from(workspaceMembers)
       .innerJoin(workspaces, eq(workspaceMembers.workspaceId, workspaces.id))
       .where(eq(workspaceMembers.userId, userId))
       .orderBy(asc(workspaceMembers.invitedAt));
+
+    return rows.map(({ permissionsOverride, ...row }) => ({
+      ...row,
+      permissions: resolveEffectivePermissions(row.role, permissionsOverride),
+    }));
   }
 
   async register(input: RegisterInput) {

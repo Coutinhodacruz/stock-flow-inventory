@@ -18,7 +18,7 @@ import type {
 import { CurrentUser } from "../auth/current-user.decorator.js";
 import { JwtAuthGuard } from "../auth/jwt-auth.guard.js";
 import { ZodValidationPipe } from "../common/pipes/zod-validation.pipe.js";
-import { Roles } from "../workspaces/roles.decorator.js";
+import { RequirePermissions } from "../workspaces/permissions.decorator.js";
 import { WorkspaceAccessGuard } from "../workspaces/workspace-access.guard.js";
 import { CurrentWorkspace } from "../workspaces/workspace-context.decorator.js";
 import {
@@ -45,7 +45,7 @@ export class OrdersController {
   // -------------------------------------------------------------------------
 
   @Post("sales-orders")
-  @Roles("ADMIN", "MANAGER")
+  @RequirePermissions("sales_orders:write")
   createSalesOrder(
     @CurrentWorkspace() ctx: WorkspaceRequestContext,
     @CurrentUser() user: AuthenticatedUser,
@@ -56,6 +56,7 @@ export class OrdersController {
   }
 
   @Get("sales-orders")
+  @RequirePermissions("sales_orders:read")
   listSalesOrders(
     @CurrentWorkspace() ctx: WorkspaceRequestContext,
     @Query(new ZodValidationPipe(listOrdersQuerySchema)) query: ListOrdersQuery,
@@ -64,6 +65,7 @@ export class OrdersController {
   }
 
   @Get("sales-orders/:orderId")
+  @RequirePermissions("sales_orders:read")
   getSalesOrder(
     @CurrentWorkspace() ctx: WorkspaceRequestContext,
     @Param("orderId") orderId: string,
@@ -73,7 +75,7 @@ export class OrdersController {
 
   @Post("sales-orders/:orderId/status")
   @HttpCode(HttpStatus.OK)
-  @Roles("ADMIN", "MANAGER")
+  @RequirePermissions("sales_orders:write")
   transitionSalesOrder(
     @CurrentWorkspace() ctx: WorkspaceRequestContext,
     @CurrentUser() user: AuthenticatedUser,
@@ -90,6 +92,7 @@ export class OrdersController {
   }
 
   @Get("sales-orders/:orderId/invoice.pdf")
+  @RequirePermissions("sales_orders:read")
   async downloadSalesInvoicePdf(
     @CurrentWorkspace() ctx: WorkspaceRequestContext,
     @Param("orderId") orderId: string,
@@ -112,7 +115,7 @@ export class OrdersController {
   // -------------------------------------------------------------------------
 
   @Post("purchase-orders")
-  @Roles("ADMIN", "MANAGER")
+  @RequirePermissions("purchase_orders:write")
   createPurchaseOrder(
     @CurrentWorkspace() ctx: WorkspaceRequestContext,
     @CurrentUser() user: AuthenticatedUser,
@@ -127,7 +130,7 @@ export class OrdersController {
   }
 
   @Get("purchase-orders")
-  @Roles("ADMIN", "MANAGER")
+  @RequirePermissions("purchase_orders:read")
   listPurchaseOrders(
     @CurrentWorkspace() ctx: WorkspaceRequestContext,
     @Query(new ZodValidationPipe(listOrdersQuerySchema)) query: ListOrdersQuery,
@@ -136,7 +139,7 @@ export class OrdersController {
   }
 
   @Get("purchase-orders/:orderId")
-  @Roles("ADMIN", "MANAGER")
+  @RequirePermissions("purchase_orders:read")
   getPurchaseOrder(
     @CurrentWorkspace() ctx: WorkspaceRequestContext,
     @Param("orderId") orderId: string,
@@ -146,7 +149,7 @@ export class OrdersController {
 
   @Post("purchase-orders/:orderId/status")
   @HttpCode(HttpStatus.OK)
-  @Roles("ADMIN", "MANAGER")
+  @RequirePermissions("purchase_orders:write")
   transitionPurchaseOrder(
     @CurrentWorkspace() ctx: WorkspaceRequestContext,
     @CurrentUser() user: AuthenticatedUser,
@@ -163,7 +166,7 @@ export class OrdersController {
   }
 
   @Get("purchase-orders/:orderId/purchase-order.pdf")
-  @Roles("ADMIN", "MANAGER")
+  @RequirePermissions("purchase_orders:read")
   async downloadPurchaseOrderPdf(
     @CurrentWorkspace() ctx: WorkspaceRequestContext,
     @Param("orderId") orderId: string,

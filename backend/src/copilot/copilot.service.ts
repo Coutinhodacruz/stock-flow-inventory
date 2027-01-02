@@ -17,6 +17,14 @@ import {
 } from "./inventory-tools.service.js";
 import { chunkDocumentText, extractTextFromPdfBuffer } from "./pdf-text.util.js";
 
+import {
+  hasPermission,
+  resolvePermissionList,
+  type Permission,
+} from "../workspaces/permissions.js";
+
+type RoleOrPermissions = WorkspaceRole | ReadonlyArray<Permission>;
+
 export interface CopilotCitation {
   documentId: string;
   fileName: string;
@@ -237,7 +245,7 @@ export class CopilotService {
     question: string;
     workspaceName: string;
     currencyCode: string;
-    role: WorkspaceRole;
+    canReadMargins: boolean;
     horizonDays: number;
     citations: CopilotCitation[];
     stockoutRisks: StockoutForecastItem[];
@@ -249,11 +257,11 @@ export class CopilotService {
     >;
   }): Promise<{ answer: string; provider: LlmProviderName }> {
     const systemPrompt = [
-      `You are StockFlow AI Co-Pilot, a precise B2B inventory and purchasing analyst for "${params.workspaceName}" (currency: ${params.currencyCode}, caller role: ${params.role}).`,
+      `You are StockPulse AI Co-Pilot, a precise B2B inventory and purchasing analyst for "${params.workspaceName}" (currency: ${params.currencyCode}).`,
       "Answer strictly using ONLY the Live SQL Inventory Data and Uploaded Supplier Document Excerpts provided below.",
       "Cite supplier documents inline as [Source: <fileName> #<chunkIndex>]. Never invent prices, SKUs, or stock counts.",
-      params.role !== "ADMIN"
-        ? "Caller is not an ADMIN: never estimate or reveal internal cost margins."
+      !params.canReadMargins
+        ? "Caller does not have 'margins:read' permission: never estimate or reveal internal cost prices or profit margins."
         : "",
     ]
       .filter(Boolean)
@@ -428,22 +436,34 @@ export class CopilotService {
   async chat(
     workspaceId: string,
     workspaceMeta: { name: string; currencyCode: string },
-    role: WorkspaceRole,
+    roleOrPermissions: RoleOrPermissions,
     input: CopilotChatInput,
   ) {
+    const canReadMargins = hasPermission(
+      resolvePermissionList(roleOrPermissions),
+      "margins:read",
+    );
+
     const [citations, stockoutRisks, matchingSkus, snapshot] =
       await Promise.all([
         this.searchDocumentChunks(workspaceId, input.question, input.topK),
         this.inventoryTools.forecastStockouts(workspaceId, input.horizonDays),
-        this.inventoryTools.findRelevantSkus(workspaceId, role, input.question),
-        this.inventoryTools.getWorkspaceSnapshot(workspaceId, role),
+        this.inventoryTools.findRelevantSkus(
+          workspaceId,
+          roleOrPermissions,
+          input.question,
+        ),
+        this.inventoryTools.getWorkspaceSnapshot(
+          workspaceId,
+          roleOrPermissions,
+        ),
       ]);
 
     const { answer, provider } = await this.generateLlmAnswer({
       question: input.question,
       workspaceName: workspaceMeta.name,
       currencyCode: workspaceMeta.currencyCode,
-      role,
+      canReadMargins,
       horizonDays: input.horizonDays,
       citations,
       stockoutRisks,

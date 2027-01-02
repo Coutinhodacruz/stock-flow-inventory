@@ -20,6 +20,7 @@ export interface OrderPdfDocumentInput {
   workspaceName: string;
   currencyCode: string;
   orderNumber: string;
+  orderChannel?: string | null;
   status: string;
   issueDateIso: string;
   counterpartyLabel: "BILL TO" | "SUPPLIER";
@@ -100,7 +101,7 @@ export function generateOrderPdfBuffer(input: OrderPdfDocumentInput): Buffer {
       776,
       "F1",
       10,
-      "StockFlow Inventory & Order Management",
+      "StockPulse Inventory & Order Management",
       [0.76, 0.84, 0.95],
     ),
   );
@@ -158,6 +159,11 @@ export function generateOrderPdfBuffer(input: OrderPdfDocumentInput): Buffer {
       `Currency: ${input.currencyCode.toUpperCase()}`,
     ),
   );
+  if (input.orderChannel) {
+    ops.push(
+      drawText(370, 657, "F1", 10, `Channel: ${input.orderChannel}`),
+    );
+  }
 
   // 3. Line-items table header
   const tableTopY = 635;
@@ -268,7 +274,7 @@ export function generateOrderPdfBuffer(input: OrderPdfDocumentInput): Buffer {
       40,
       "F1",
       8.5,
-      `Generated automatically by StockFlow Inventory  |  Order ${input.orderNumber}`,
+      `Generated automatically by StockPulse Inventory  |  Order ${input.orderNumber}`,
       [0.45, 0.5, 0.58],
     ),
   );

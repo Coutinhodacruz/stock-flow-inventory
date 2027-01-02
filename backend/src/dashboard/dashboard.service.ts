@@ -1,5 +1,5 @@
 import { Inject, Injectable } from "@nestjs/common";
-import { and, asc, desc, eq, lte, sql } from "drizzle-orm";
+import { and, asc, desc, eq, lte, ne, sql } from "drizzle-orm";
 import type { WorkspaceRole } from "../auth/auth.types.js";
 import { sanitizeVariantForRole } from "../catalog/catalog.service.js";
 import { InventoryToolsService } from "../copilot/inventory-tools.service.js";
@@ -14,6 +14,14 @@ import {
   type Database,
 } from "../db/index.js";
 
+import {
+  hasPermission,
+  resolvePermissionList,
+  type Permission,
+} from "../workspaces/permissions.js";
+
+type RoleOrPermissions = WorkspaceRole | ReadonlyArray<Permission>;
+
 @Injectable()
 export class DashboardService {
   constructor(
@@ -22,16 +30,24 @@ export class DashboardService {
     private readonly inventoryTools: InventoryToolsService,
   ) {}
 
-  async getWorkspaceDashboard(workspaceId: string, role: WorkspaceRole) {
+  async getWorkspaceDashboard(
+    workspaceId: string,
+    roleOrPermissions: RoleOrPermissions,
+  ) {
+    const canReadMargins = hasPermission(
+      resolvePermissionList(roleOrPermissions),
+      "margins:read",
+    );
     const [
       snapshot,
       salesByStatusRows,
+      salesByChannelRows,
       purchaseByStatusRows,
       lowStockRows,
       recentActivity,
       stockoutRisks,
     ] = await Promise.all([
-      this.inventoryTools.getWorkspaceSnapshot(workspaceId, role),
+      this.inventoryTools.getWorkspaceSnapshot(workspaceId, roleOrPermissions),
       this.db
         .select({
           status: salesOrders.status,
@@ -41,6 +57,21 @@ export class DashboardService {
         .from(salesOrders)
         .where(eq(salesOrders.workspaceId, workspaceId))
         .groupBy(salesOrders.status),
+      this.db
+        .select({
+          channel: salesOrders.channel,
+          count: sql<number>`COUNT(${salesOrders.id})::int`,
+          totalMinor: sql<number>`COALESCE(SUM(${salesOrders.totalAmountMinor}), 0)::bigint`,
+        })
+        .from(salesOrders)
+        .where(
+          and(
+            eq(salesOrders.workspaceId, workspaceId),
+            ne(salesOrders.status, "CANCELLED"),
+          ),
+        )
+        .groupBy(salesOrders.channel)
+        .orderBy(desc(sql`COALESCE(SUM(${salesOrders.totalAmountMinor}), 0)`)),
       this.db
         .select({
           status: purchaseOrders.status,
@@ -130,17 +161,22 @@ export class DashboardService {
       inventory: {
         ...snapshot,
         potentialGrossProfitMinor:
-          role === "ADMIN" && snapshot.costStockValueMinor !== null
+          canReadMargins && snapshot.costStockValueMinor !== null
             ? snapshot.retailStockValueMinor - snapshot.costStockValueMinor
             : null,
       },
       orders: {
         sales: salesSummary,
+        salesByChannel: salesByChannelRows.map((row) => ({
+          channel: row.channel,
+          orderCount: Number(row.count ?? 0),
+          revenueMinor: Number(row.totalMinor ?? 0),
+        })),
         purchases: purchaseSummary,
       },
       lowStockAlerts: lowStockRows.map((r) => ({
         productName: r.productName,
-        ...sanitizeVariantForRole(r.variant, role),
+        ...sanitizeVariantForRole(r.variant, roleOrPermissions),
       })),
       stockoutRisks14d: stockoutRisks.slice(0, 5),
       recentActivity,

@@ -13,6 +13,17 @@ export const orderLineItemInputSchema = z.object({
 
 export type OrderLineItemInput = z.infer<typeof orderLineItemInputSchema>;
 
+export const salesChannelSchema = z.enum([
+  "DIRECT",
+  "WHATSAPP",
+  "INSTAGRAM",
+  "TIKTOK",
+  "WALK_IN",
+  "OTHER",
+]);
+
+export type SalesChannel = z.infer<typeof salesChannelSchema>;
+
 export const createSalesOrderSchema = z.object({
   partyName: z
     .string()
@@ -20,6 +31,7 @@ export const createSalesOrderSchema = z.object({
     .min(2, "Customer name must be at least 2 characters")
     .max(140),
   partyEmail: z.string().trim().email("Invalid customer email").optional().nullable(),
+  channel: salesChannelSchema.default("DIRECT"),
   notes: z.string().trim().max(1000).optional().nullable(),
   items: z
     .array(orderLineItemInputSchema)
@@ -53,6 +65,7 @@ export const listOrdersQuerySchema = z.object({
   status: z
     .enum(["DRAFT", "CONFIRMED", "FULFILLED", "CANCELLED"])
     .optional(),
+  channel: salesChannelSchema.optional(),
   limit: z.coerce.number().int().min(1).max(100).default(25),
   offset: z.coerce.number().int().min(0).default(0),
 });

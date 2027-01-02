@@ -15,7 +15,7 @@ import type {
 import { CurrentUser } from "../auth/current-user.decorator.js";
 import { JwtAuthGuard } from "../auth/jwt-auth.guard.js";
 import { ZodValidationPipe } from "../common/pipes/zod-validation.pipe.js";
-import { Roles } from "../workspaces/roles.decorator.js";
+import { RequirePermissions } from "../workspaces/permissions.decorator.js";
 import { WorkspaceAccessGuard } from "../workspaces/workspace-access.guard.js";
 import { CurrentWorkspace } from "../workspaces/workspace-context.decorator.js";
 import {
@@ -35,7 +35,7 @@ export class StockLedgerController {
   ) {}
 
   @Post("movements")
-  @Roles("ADMIN", "MANAGER")
+  @RequirePermissions("ledger:adjust")
   recordManualMovement(
     @CurrentWorkspace() ctx: WorkspaceRequestContext,
     @CurrentUser() user: AuthenticatedUser,
@@ -54,6 +54,7 @@ export class StockLedgerController {
   }
 
   @Get()
+  @RequirePermissions("ledger:read")
   listMovements(
     @CurrentWorkspace() ctx: WorkspaceRequestContext,
     @Query(new ZodValidationPipe(listLedgerQuerySchema))
@@ -63,6 +64,7 @@ export class StockLedgerController {
   }
 
   @Get("csv/export")
+  @RequirePermissions("ledger:read")
   @Header("Content-Type", "text/csv; charset=utf-8")
   @Header(
     "Content-Disposition",

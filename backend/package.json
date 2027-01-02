@@ -15,13 +15,14 @@
     "db:backup:verify": "bash ./scripts/backup-postgres.sh --verify-restore",
     "db:studio": "drizzle-kit studio",
     "verify:auth": "tsx src/verify-milestone2.ts",
+    "verify:permissions": "tsx src/verify-permissions.ts",
     "verify:ledger": "tsx src/verify-milestone3.ts",
     "verify:uploads": "tsx src/verify-uploads.ts",
     "verify:webhooks": "tsx src/verify-milestone4.ts",
     "verify:orders": "tsx src/verify-milestone5.ts",
     "verify:copilot": "tsx src/verify-milestone6.ts",
     "verify:demo": "tsx src/verify-milestone7.ts",
-    "verify:all": "npm run verify:auth && npm run verify:ledger && npm run verify:uploads && npm run verify:webhooks && npm run verify:orders && npm run verify:copilot && npm run verify:demo"
+    "verify:all": "npm run verify:auth && npm run verify:permissions && npm run verify:ledger && npm run verify:uploads && npm run verify:webhooks && npm run verify:orders && npm run verify:copilot && npm run verify:demo"
   },
   "dependencies": {
     "@nestjs/common": "^12.7.6",

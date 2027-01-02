@@ -17,7 +17,7 @@ import type {
 import { CurrentUser } from "../auth/current-user.decorator.js";
 import { JwtAuthGuard } from "../auth/jwt-auth.guard.js";
 import { ZodValidationPipe } from "../common/pipes/zod-validation.pipe.js";
-import { Roles } from "../workspaces/roles.decorator.js";
+import { RequirePermissions } from "../workspaces/permissions.decorator.js";
 import { WorkspaceAccessGuard } from "../workspaces/workspace-access.guard.js";
 import { CurrentWorkspace } from "../workspaces/workspace-context.decorator.js";
 import {
@@ -68,7 +68,7 @@ export class UploadsController {
 
   @Post("workspaces/:workspaceId/uploads/presign")
   @UseGuards(JwtAuthGuard, WorkspaceAccessGuard)
-  @Roles("ADMIN", "MANAGER")
+  @RequirePermissions("products:write")
   presignImageUpload(
     @CurrentWorkspace() ctx: WorkspaceRequestContext,
     @Req() req: IncomingHostRequest,
@@ -84,7 +84,7 @@ export class UploadsController {
 
   @Post("workspaces/:workspaceId/uploads/product-image")
   @UseGuards(JwtAuthGuard, WorkspaceAccessGuard)
-  @Roles("ADMIN", "MANAGER")
+  @RequirePermissions("products:write")
   uploadProductImage(
     @CurrentWorkspace() ctx: WorkspaceRequestContext,
     @CurrentUser() user: AuthenticatedUser,

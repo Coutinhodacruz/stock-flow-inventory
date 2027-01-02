@@ -20,6 +20,11 @@ import {
   workspaces,
   type Database,
 } from "../db/index.js";
+import {
+  resolveEffectivePermissions,
+  type Permission,
+} from "./permissions.js";
+import { PERMISSIONS_METADATA_KEY } from "./permissions.decorator.js";
 import { ROLES_METADATA_KEY } from "./roles.decorator.js";
 
 const uuidSchema = z.string().uuid();
@@ -61,6 +66,7 @@ export class WorkspaceAccessGuard implements CanActivate {
     const [membership] = await this.db
       .select({
         role: workspaceMembers.role,
+        permissionsOverride: workspaceMembers.permissionsOverride,
         workspace: {
           id: workspaces.id,
           name: workspaces.name,
@@ -83,7 +89,12 @@ export class WorkspaceAccessGuard implements CanActivate {
       throw new ForbiddenException("You do not have access to this workspace");
     }
 
-    // Optional RBAC role check via @Roles('ADMIN', 'MANAGER', ...)
+    const effectivePermissions = resolveEffectivePermissions(
+      membership.role,
+      membership.permissionsOverride,
+    );
+
+    // Optional coarse RBAC role check via @Roles('ADMIN', 'MANAGER', ...)
     const requiredRoles = this.reflector.getAllAndOverride<
       WorkspaceRole[] | undefined
     >(ROLES_METADATA_KEY, [context.getHandler(), context.getClass()]);
@@ -98,9 +109,26 @@ export class WorkspaceAccessGuard implements CanActivate {
       );
     }
 
+    // Fine-grained permission check via @RequirePermissions(...)
+    const requiredPermissions = this.reflector.getAllAndOverride<
+      Permission[] | undefined
+    >(PERMISSIONS_METADATA_KEY, [context.getHandler(), context.getClass()]);
+
+    if (requiredPermissions && requiredPermissions.length > 0) {
+      const missingPermissions = requiredPermissions.filter(
+        (perm) => !effectivePermissions.includes(perm),
+      );
+      if (missingPermissions.length > 0) {
+        throw new ForbiddenException(
+          `Missing required permission(s): ${missingPermissions.join(", ")} (your role: ${membership.role})`,
+        );
+      }
+    }
+
     request.workspaceContext = {
       workspaceId,
       role: membership.role,
+      permissions: effectivePermissions,
       workspace: membership.workspace,
     };
 

@@ -199,12 +199,18 @@ async function main() {
         body: JSON.stringify({
           partyName: "Adebayo Retail Store",
           partyEmail: "adebayo@retail.ng",
+          channel: "WHATSAPP",
           items: [{ variantId: blkVariant.id, quantity: 4 }],
         }),
       },
     );
     assert.equal(so1Res.status, 201);
-    const so1 = (await so1Res.json()) as { id: string; totalAmountMinor: number };
+    const so1 = (await so1Res.json()) as {
+      id: string;
+      channel: string;
+      totalAmountMinor: number;
+    };
+    assert.equal(so1.channel, "WHATSAPP");
     assert.equal(so1.totalAmountMinor, 4 * 1850000);
 
     // Confirm SO #1 -> stock drops 10 -> 6
@@ -244,6 +250,7 @@ async function main() {
         body: JSON.stringify({
           partyName: "Chidinma Tech Hub (Ikeja)",
           partyEmail: "chidinma@techhub.ng",
+          channel: "INSTAGRAM",
           notes: "Deliver before 4pm",
           items: [
             { variantId: blkVariant.id, quantity: 8 }, // Drops BLK 10 -> 2 (triggers low-stock!)
@@ -253,7 +260,26 @@ async function main() {
       },
     );
     assert.equal(so2Res.status, 201);
-    const so2 = (await so2Res.json()) as { id: string; orderNumber: string };
+    const so2 = (await so2Res.json()) as {
+      id: string;
+      orderNumber: string;
+      channel: string;
+    };
+    assert.equal(so2.channel, "INSTAGRAM");
+
+    // Verify channel filtering returns only INSTAGRAM order (SO #2)
+    const igListRes = await fetch(
+      `${baseUrl}/workspaces/${workspaceId}/sales-orders?channel=INSTAGRAM`,
+      { headers: { authorization: `Bearer ${reg.accessToken}` } },
+    );
+    assert.equal(igListRes.status, 200);
+    const igList = (await igListRes.json()) as {
+      total: number;
+      items: Array<{ id: string; channel: string }>;
+    };
+    assert.equal(igList.total, 1);
+    assert.equal(igList.items[0].id, so2.id);
+    assert.equal(igList.items[0].channel, "INSTAGRAM");
 
     await fetch(
       `${baseUrl}/workspaces/${workspaceId}/sales-orders/${so2.id}/status`,
@@ -308,6 +334,8 @@ async function main() {
     const invoiceText = invoiceBytes.toString("latin1");
     assert.ok(invoiceText.startsWith("%PDF-1.4\n"));
     assert.ok(invoiceText.includes("INVOICE"));
+    assert.ok(invoiceText.includes("StockPulse Inventory"));
+    assert.ok(invoiceText.includes("Channel: INSTAGRAM"));
     assert.ok(invoiceText.includes(so2.orderNumber));
     assert.ok(invoiceText.includes("NGN 185,000.00"));
     assert.ok(invoiceText.trimEnd().endsWith("%%EOF"));

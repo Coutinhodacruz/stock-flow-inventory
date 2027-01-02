@@ -83,7 +83,7 @@ export class WebhooksService {
     return {
       workspaceId,
       webhookSecret: newSecret,
-      signatureHeader: "x-stockflow-signature",
+      signatureHeader: "x-stockpulse-signature",
       signatureFormat: "sha256=<hex(HMAC_SHA256(webhookSecret, rawJsonBody))>",
     };
   }

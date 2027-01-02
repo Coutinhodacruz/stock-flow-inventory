@@ -5,6 +5,7 @@ import { CopilotModule } from "./copilot/copilot.module.js";
 import { DashboardModule } from "./dashboard/dashboard.module.js";
 import { DbModule } from "./db/db.module.js";
 import { DemoModule } from "./demo/demo.module.js";
+import { DocsModule } from "./docs/docs.module.js";
 import { HealthController } from "./health/health.controller.js";
 import { HealthService } from "./health/health.service.js";
 import { StockLedgerModule } from "./ledger/stock-ledger.module.js";
@@ -26,6 +27,7 @@ import { WorkspacesModule } from "./workspaces/workspaces.module.js";
     CopilotModule,
     DashboardModule,
     DemoModule,
+    DocsModule,
   ],
   controllers: [HealthController],
   providers: [HealthService],
