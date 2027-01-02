@@ -77,12 +77,18 @@ You don't need to build a signup form first—call `POST /auth/demo` with an opt
 }
 ```
 
-### Standard Auth Endpoints
+### Standard Auth & Email Verification Endpoints
 | Endpoint | Request Body | Success Response |
 | --- | --- | --- |
-| `POST /auth/register` | `{ email, password (min 8), fullName, workspaceName?, currencyCode? ("NGN" \| "USD") }` | `201` `{ accessToken, user, workspaces }` |
-| `POST /auth/login` | `{ email, password }` | `200` `{ accessToken, user, workspaces }` |
-| `GET /auth/me` | *(Bearer token)* | `200` `{ user, workspaces }` |
+| `POST /auth/register` | `{ email, password (min 8), fullName, workspaceName?, currencyCode? ("NGN" \| "USD") }` | `201` `{ accessToken, user, workspaces, verificationEmailSent }` |
+| `POST /auth/login` | `{ email, password }` | `200` `{ accessToken, user, workspaces }` *(returns `403` when `REQUIRE_EMAIL_VERIFICATION=true` and email is unverified)* |
+| `POST /auth/verify-email` | `{ token }` | `200` `{ verified: true, email, emailVerifiedAt }` *(single-use, 24h TTL)* |
+| `POST /auth/resend-verification` | `{ email }` | `200` `{ message }` *(anti-enumeration safe; 60s cooldown enforced internally)* |
+| `POST /auth/me/resend-verification` | *(Bearer token)* | `200` `{ alreadyVerified, sent, provider?, message }` *(or `429` during 60s cooldown)* |
+| `GET /auth/me` | *(Bearer token)* | `200` `{ user, workspaces }` *(includes `user.emailVerified` and `user.emailVerifiedAt`)* |
+
+> **Why `POST /auth/verify-email` instead of `GET`?**
+> Email security gateways and link previewers often pre-fetch `GET` links automatically, which would consume a single-use token before the user clicks it. Your Next.js page at **`/verify-email?token=<rawToken>`** should read the query param and submit it with `POST /auth/verify-email` (`{ token }`).
 
 ### Reusable `apiFetch()` Helper (`frontend/src/lib/api.ts`)
 ```ts

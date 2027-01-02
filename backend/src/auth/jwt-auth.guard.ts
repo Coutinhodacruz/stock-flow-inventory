@@ -38,6 +38,7 @@ export class JwtAuthGuard implements CanActivate {
         email: users.email,
         fullName: users.fullName,
         avatarUrl: users.avatarUrl,
+        emailVerifiedAt: users.emailVerifiedAt,
       })
       .from(users)
       .where(eq(users.id, payload.sub))
@@ -47,7 +48,10 @@ export class JwtAuthGuard implements CanActivate {
       throw new UnauthorizedException("Account no longer exists");
     }
 
-    request.user = user;
+    request.user = {
+      ...user,
+      emailVerified: Boolean(user.emailVerifiedAt),
+    };
     return true;
   }
 }

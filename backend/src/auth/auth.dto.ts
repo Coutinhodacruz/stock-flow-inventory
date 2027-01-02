@@ -33,3 +33,19 @@ export const loginSchema = z.object({
 });
 
 export type LoginInput = z.infer<typeof loginSchema>;
+
+export const verifyEmailSchema = z.object({
+  token: z
+    .string()
+    .trim()
+    .min(20, "Invalid verification token")
+    .max(256, "Invalid verification token"),
+});
+
+export type VerifyEmailInput = z.infer<typeof verifyEmailSchema>;
+
+export const resendVerificationSchema = z.object({
+  email: z.string().trim().email("Must be a valid email address"),
+});
+
+export type ResendVerificationInput = z.infer<typeof resendVerificationSchema>;

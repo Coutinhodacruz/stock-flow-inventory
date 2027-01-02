@@ -1,5 +1,10 @@
 import { deflateSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
+import {
+  buildVerificationEmailContent,
+  generateVerificationToken,
+  hashVerificationToken,
+} from "../src/auth/email-verification.util.js";
 import { signAccessToken, verifyAccessToken } from "../src/auth/jwt.util.js";
 import { hashPassword, verifyPassword } from "../src/auth/password.util.js";
 import { parseCsvRecords, stringifyCsv } from "../src/common/csv.util.js";
@@ -177,6 +182,9 @@ describe("StockFlow Backend Core Unit Suite", () => {
       "WebhookHmacAuth",
     );
     expect(OPENAPI_SPEC.paths).toHaveProperty("/auth/demo");
+    expect(OPENAPI_SPEC.paths).toHaveProperty("/auth/verify-email");
+    expect(OPENAPI_SPEC.paths).toHaveProperty("/auth/resend-verification");
+    expect(OPENAPI_SPEC.paths).toHaveProperty("/auth/me/resend-verification");
     expect(OPENAPI_SPEC.paths).toHaveProperty("/workspaces/permissions/catalog");
     expect(OPENAPI_SPEC.paths).toHaveProperty(
       "/workspaces/{workspaceId}/members/{memberId}/permissions",
@@ -226,5 +234,25 @@ describe("StockFlow Backend Core Unit Suite", () => {
     });
     expect(managerNoPoWrite).toContain("purchase_orders:read");
     expect(managerNoPoWrite).not.toContain("purchase_orders:write");
+  });
+
+  it("generates hashed email verification tokens and escapes HTML in email templates", () => {
+    const t1 = generateVerificationToken();
+    const t2 = generateVerificationToken();
+    expect(t1.rawToken).not.toBe(t2.rawToken);
+    expect(t1.tokenHash).not.toBe(t1.rawToken);
+    expect(t1.tokenHash).toMatch(/^[a-f0-9]{64}$/);
+    expect(hashVerificationToken(t1.rawToken)).toBe(t1.tokenHash);
+
+    const email = buildVerificationEmailContent({
+      fullName: '<script>alert("xss")</script>',
+      verifyUrl: 'https://app.stockpulse.ng/verify-email?token=abc&x="1"',
+      expiresInHours: 24,
+    });
+    expect(email.subject).toContain("StockPulse");
+    expect(email.html).not.toContain("<script>");
+    expect(email.html).toContain("&lt;script&gt;");
+    expect(email.html).toContain("&quot;1&quot;");
+    expect(email.text).toContain("24 hours");
   });
 });

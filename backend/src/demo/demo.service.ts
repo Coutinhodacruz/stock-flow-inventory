@@ -88,6 +88,7 @@ export class DemoService {
             email: profile.email,
             fullName: profile.fullName,
             passwordHash: sharedDemoHash,
+            emailVerifiedAt: new Date(),
           })
           .returning();
       }
@@ -161,6 +162,7 @@ export class DemoService {
                 email: profile.email,
                 fullName: profile.fullName,
                 passwordHash: sharedDemoHash,
+                emailVerifiedAt: new Date(),
               })
               .returning();
           }
@@ -405,6 +407,7 @@ export class DemoService {
         email: users.email,
         fullName: users.fullName,
         avatarUrl: users.avatarUrl,
+        emailVerifiedAt: users.emailVerifiedAt,
       })
       .from(users)
       .where(eq(users.email, persona.email))
@@ -421,7 +424,10 @@ export class DemoService {
       activeDemoRole: role,
       demoWorkspaceId: workspaceId,
       accessToken,
-      user,
+      user: {
+        ...user,
+        emailVerified: Boolean(user.emailVerifiedAt),
+      },
       workspaces: userWorkspaces,
     };
   }

@@ -96,12 +96,32 @@ export const users = pgTable("users", {
   email: text("email").notNull().unique(),
   /** scrypt password hash (salt:hash), nullable for invited-but-unregistered or OAuth users */
   passwordHash: text("password_hash"),
+  /** Timestamp when the user proved ownership of their email via single-use verification token */
+  emailVerifiedAt: timestamp("email_verified_at", { withTimezone: true }),
   fullName: text("full_name").notNull(),
   avatarUrl: text("avatar_url"),
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
     .defaultNow(),
 });
+
+export const emailVerificationTokens = pgTable(
+  "email_verification_tokens",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    /** SHA-256 hex digest of the raw base64url token — plaintext token is NEVER stored */
+    tokenHash: text("token_hash").notNull().unique(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    usedAt: timestamp("used_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [index("email_verification_tokens_user_idx").on(t.userId)],
+);
 
 export const workspaceMembers = pgTable(
   "workspace_members",
@@ -485,7 +505,18 @@ export const workspacesRelations = relations(workspaces, ({ many }) => ({
 
 export const usersRelations = relations(users, ({ many }) => ({
   memberships: many(workspaceMembers),
+  emailVerificationTokens: many(emailVerificationTokens),
 }));
+
+export const emailVerificationTokensRelations = relations(
+  emailVerificationTokens,
+  ({ one }) => ({
+    user: one(users, {
+      fields: [emailVerificationTokens.userId],
+      references: [users.id],
+    }),
+  }),
+);
 
 export const workspaceMembersRelations = relations(
   workspaceMembers,
