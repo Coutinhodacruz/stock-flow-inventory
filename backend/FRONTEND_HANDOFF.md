@@ -1,6 +1,8 @@
-# StockFlow Frontend Handoff & Integration Guide (For Dominic)
+# StockPulse Frontend Handoff & Integration Guide (For Dominic)
 
-Welcome to the StockFlow backend API! Everything you need to wire up the **Next.js 15 + TanStack Query/Table + `react-hook-form` + shadcn/ui** frontend is documented here with copy-paste TypeScript snippets and exact JSON shapes matching the live NestJS controllers.
+> **Brand Update:** We're renaming the product from the placeholder *StockFlow* to **StockPulse** (to avoid colliding with `stockflowsystems.com`). When updating your frontend branch, please swap user-facing UI brand copy, `<title>`, and logo text to **StockPulse**. Repo/package names (`@stockflow/*`) stay unchanged so lockfiles don't break.
+
+Welcome to the StockPulse backend API! Everything you need to wire up the **Next.js 15 + TanStack Query/Table + `react-hook-form` + shadcn/ui** frontend is documented here with copy-paste TypeScript snippets and exact JSON shapes matching the live NestJS controllers.
 
 > **Related Docs:**
 > - **Interactive Swagger UI:** `http://localhost:4000/docs` (live "Try it out" console once `npm run dev` is running)
@@ -57,14 +59,14 @@ You don't need to build a signup form first—call `POST /auth/demo` with an opt
   "accessToken": "eyJhbGciOiJIUzI1NiIs...",
   "user": {
     "id": "u-1...",
-    "email": "demo.admin@stockflow.app",
+    "email": "demo.admin@stockpulse.app",
     "fullName": "Esther Founder (Demo Admin)",
     "avatarUrl": null
   },
   "workspaces": [
     {
       "id": "d9a6f1b2-...",
-      "name": "Lagos MegaMart & Tech Hub (Live Demo)",
+      "name": "Lagos MegaMart & Tech Hub (StockPulse Demo)",
       "slug": "lagos-megamart-demo",
       "currencyCode": "NGN",
       "subscriptionTier": "PRO",
@@ -215,6 +217,10 @@ Single parallel SQL round-trip designed for fast initial dashboard load:
       "confirmedRevenueMinor": 12250000,
       "fulfilledRevenueMinor": 40300000
     },
+    "salesByChannel": [
+      { "channel": "WHATSAPP", "orderCount": 1, "revenueMinor": 40300000 },
+      { "channel": "INSTAGRAM", "orderCount": 1, "revenueMinor": 12250000 }
+    ],
     "purchases": {
       "draftCount": 0,
       "confirmedCount": 0,
@@ -385,7 +391,7 @@ Single parallel SQL round-trip designed for fast initial dashboard load:
 
 **Note the asymmetric stock timing (show helpful helper copy in the status confirmation dialog):**
 - **Sales Orders (`/sales-orders`):**
-  - Create payload: `{ partyName, partyEmail?, notes?, items: [{ variantId, quantity, unitPriceMinor? }] }` *(unitPrice defaults to `sellingPriceMinor`)*.
+  - Create payload: `{ partyName, partyEmail?, channel?: "DIRECT" | "WHATSAPP" | "INSTAGRAM" | "TIKTOK" | "WALK_IN" | "OTHER", notes?, items: [{ variantId, quantity, unitPriceMinor? }] }` *(unitPrice defaults to `sellingPriceMinor`; `channel` defaults to `"DIRECT"` and is filterable via `GET /sales-orders?channel=WHATSAPP`)*.
   - `DRAFT → CONFIRMED` **deducts (`OUT`) stock immediately** (reserves goods).
   - `CONFIRMED → FULFILLED` marks delivered *(0 extra deduction)*.
   - `CONFIRMED → CANCELLED` **reverses (`IN`) stock back** into inventory automatically.
@@ -522,14 +528,14 @@ export async function streamCopilotChat(params: {
   - Returns `[{ id, workspaceId, eventType, summary, metadata, actorUserId, actorName, createdAt }]`.
   - Highlight `eventType === "LOW_STOCK_ALERT"` with a warning badge!
 - **Rotate Webhook Secret (`ADMIN` only):** `POST /workspaces/:workspaceId/webhooks/secret`
-  - Returns `{ workspaceId, webhookSecret: "whsec_...", signatureHeader: "x-stockflow-signature", signatureFormat }`.
+  - Returns `{ workspaceId, webhookSecret: "whsec_...", signatureHeader: "x-stockpulse-signature", signatureFormat }`.
 - **Simulate a Signed POS Scan Event (`POST /webhooks/workspaces/:workspaceId/pos`):**
   ```bash
   BODY='{"eventId":"pos_test_001","eventType":"POS_SALE","sku":"USBC-65W-BLK","quantity":1}'
   SIG="sha256=$(printf '%s' "$BODY" | openssl dgst -sha256 -hmac "$WEBHOOK_SECRET" -hex | awk '{print $2}')"
   curl -X POST "http://localhost:4000/webhooks/workspaces/$WORKSPACE_ID/pos" \
     -H "Content-Type: application/json" \
-    -H "x-stockflow-signature: $SIG" \
+    -H "x-stockpulse-signature: $SIG" \
     -d "$BODY"
   ```
   *(Re-sending the exact same `eventId` returns `{"status":"duplicate_ignored"}` — great for demonstrating idempotency in the Loom demo!)*

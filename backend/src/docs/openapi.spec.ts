@@ -37,10 +37,10 @@ const bearerSecurity = [{ BearerAuth: [] }];
 export const OPENAPI_SPEC = {
   openapi: "3.0.3",
   info: {
-    title: "StockFlow Inventory & AI Co-Pilot API",
+    title: "StockPulse Inventory & AI Co-Pilot API",
     version: "0.1.0",
     description:
-      "Multi-tenant B2B Inventory, Immutable Stock Ledger, Order Management, Branded PDF 1.4, and Hybrid `pgvector` RAG AI Co-Pilot backend built with **NestJS 12**, **Drizzle ORM**, **PostgreSQL 16 (`pgvector`)**, and **Zod**.\n\n" +
+      "Multi-tenant B2B Inventory, Immutable Stock Ledger, Social-Commerce Channel Tracking, Branded PDF 1.4, and Hybrid `pgvector` RAG AI Co-Pilot backend built with **NestJS 12**, **Drizzle ORM**, **PostgreSQL 16 (`pgvector`)**, and **Zod**.\n\n" +
       "### Key Integration Rules\n" +
       "- **Money is always integer minor units (`BIGINT`):** kobo for `NGN` (`₦18,500.00` = `1850000`), cents for `USD` (`$29.00` = `2900`).\n" +
       "- **Fastest way to test:** Execute `POST /auth/demo` with `{ \"role\": \"ADMIN\" }`, copy `accessToken`, click **Authorize** above, and paste it.\n" +
@@ -79,8 +79,8 @@ export const OPENAPI_SPEC = {
       WebhookHmacAuth: {
         type: "apiKey",
         in: "header",
-        name: "x-stockflow-signature",
-        description: "Format: `sha256=<hex(HMAC_SHA256(webhookSecret, rawJsonBody))>`",
+        name: "x-stockpulse-signature",
+        description: "Format: `sha256=<hex(HMAC_SHA256(webhookSecret, rawJsonBody))>` (also accepts legacy `x-stockflow-signature`).",
       },
     },
     responses: {
@@ -117,6 +117,10 @@ export const OPENAPI_SPEC = {
       OrderStatus: {
         type: "string",
         enum: ["DRAFT", "CONFIRMED", "FULFILLED", "CANCELLED"],
+      },
+      SalesChannel: {
+        type: "string",
+        enum: ["DIRECT", "WHATSAPP", "INSTAGRAM", "TIKTOK", "WALK_IN", "OTHER"],
       },
       MovementType: {
         type: "string",
@@ -302,6 +306,7 @@ export const OPENAPI_SPEC = {
           partyName: { type: "string", example: "Chidinma Tech Hub (Ikeja)" },
           partyEmail: { type: "string", nullable: true },
           status: ref("OrderStatus"),
+          channel: ref("SalesChannel"),
           totalAmountMinor: { type: "integer", format: "int64", example: 3700000 },
           notes: { type: "string", nullable: true },
           items: { type: "array", items: ref("OrderLineItemDetail") },
@@ -385,6 +390,17 @@ export const OPENAPI_SPEC = {
             type: "object",
             properties: {
               sales: { type: "object", additionalProperties: { type: "integer" } },
+              salesByChannel: {
+                type: "array",
+                items: {
+                  type: "object",
+                  properties: {
+                    channel: ref("SalesChannel"),
+                    orderCount: { type: "integer" },
+                    revenueMinor: { type: "integer", format: "int64" },
+                  },
+                },
+              },
               purchases: { type: "object", additionalProperties: { type: "integer" } },
             },
           },
@@ -1167,6 +1183,7 @@ export const OPENAPI_SPEC = {
             properties: {
               partyName: { type: "string", minLength: 2, maxLength: 140 },
               partyEmail: { type: "string", format: "email", nullable: true },
+              channel: { $ref: "#/components/schemas/SalesChannel", default: "DIRECT" },
               notes: { type: "string", maxLength: 1000, nullable: true },
               items: {
                 type: "array",
@@ -1192,11 +1209,12 @@ export const OPENAPI_SPEC = {
       },
       get: {
         tags: ["Orders"],
-        summary: "List Sales Orders (VIEWER+)",
+        summary: "List Sales Orders (filterable by status & channel; VIEWER+)",
         security: bearerSecurity,
         parameters: [
           workspaceIdParam,
           { name: "status", in: "query", schema: ref("OrderStatus") },
+          { name: "channel", in: "query", schema: ref("SalesChannel") },
           { name: "limit", in: "query", schema: { type: "integer", default: 25 } },
           { name: "offset", in: "query", schema: { type: "integer", default: 0 } },
         ],

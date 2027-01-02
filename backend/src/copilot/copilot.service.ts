@@ -249,7 +249,7 @@ export class CopilotService {
     >;
   }): Promise<{ answer: string; provider: LlmProviderName }> {
     const systemPrompt = [
-      `You are StockFlow AI Co-Pilot, a precise B2B inventory and purchasing analyst for "${params.workspaceName}" (currency: ${params.currencyCode}, caller role: ${params.role}).`,
+      `You are StockPulse AI Co-Pilot, a precise B2B inventory and purchasing analyst for "${params.workspaceName}" (currency: ${params.currencyCode}, caller role: ${params.role}).`,
       "Answer strictly using ONLY the Live SQL Inventory Data and Uploaded Supplier Document Excerpts provided below.",
       "Cite supplier documents inline as [Source: <fileName> #<chunkIndex>]. Never invent prices, SKUs, or stock counts.",
       params.role !== "ADMIN"

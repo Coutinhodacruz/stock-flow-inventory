@@ -56,6 +56,15 @@ export const orderTypeEnum = pgEnum("order_type", [
   "PURCHASE_ORDER",
 ]);
 
+export const salesChannelEnum = pgEnum("sales_channel", [
+  "DIRECT",
+  "WHATSAPP",
+  "INSTAGRAM",
+  "TIKTOK",
+  "WALK_IN",
+  "OTHER",
+]);
+
 // ---------------------------------------------------------------------------
 // 2. Multi-Tenancy & Access Control (Workspaces, Users, Memberships)
 // ---------------------------------------------------------------------------
@@ -271,6 +280,7 @@ export const salesOrders = pgTable(
     partyName: text("party_name").notNull(),
     partyEmail: text("party_email"),
     status: orderStatusEnum("status").notNull().default("DRAFT"),
+    channel: salesChannelEnum("channel").notNull().default("DIRECT"),
     totalAmountMinor: bigint("total_amount_minor", { mode: "number" })
       .notNull()
       .default(0),
@@ -291,6 +301,7 @@ export const salesOrders = pgTable(
       t.orderNumber,
     ),
     index("sales_orders_workspace_status_idx").on(t.workspaceId, t.status),
+    index("sales_orders_workspace_channel_idx").on(t.workspaceId, t.channel),
     check(
       "sales_orders_non_negative_total",
       sql`${t.totalAmountMinor} >= 0`,
@@ -310,6 +321,7 @@ export const purchaseOrders = pgTable(
       .notNull()
       .references(() => suppliers.id, { onDelete: "restrict" }),
     status: orderStatusEnum("status").notNull().default("DRAFT"),
+    channel: salesChannelEnum("channel").notNull().default("DIRECT"),
     totalAmountMinor: bigint("total_amount_minor", { mode: "number" })
       .notNull()
       .default(0),

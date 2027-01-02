@@ -1,6 +1,6 @@
 /**
- * @stockflow/shared — Shared TypeScript contracts, domain enums, order state
- * machine transitions, and minor-unit currency utilities across frontend & backend.
+ * StockPulse (`@stockflow/shared`) — Shared TypeScript contracts, domain enums,
+ * order state machine transitions, and minor-unit currency utilities across frontend & backend.
  */
 
 export const WORKSPACE_ROLES = ["ADMIN", "MANAGER", "VIEWER"] as const;
@@ -26,6 +26,16 @@ export const ORDER_STATUSES = [
   "CANCELLED",
 ] as const;
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
+
+export const SALES_CHANNELS = [
+  "DIRECT",
+  "WHATSAPP",
+  "INSTAGRAM",
+  "TIKTOK",
+  "WALK_IN",
+  "OTHER",
+] as const;
+export type SalesChannel = (typeof SALES_CHANNELS)[number];
 
 export const ALLOWED_ORDER_TRANSITIONS: Record<
   OrderStatus,

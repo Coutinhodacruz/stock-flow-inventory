@@ -181,6 +181,7 @@ export class OrdersService {
           partyName: input.partyName,
           partyEmail: input.partyEmail ?? null,
           status: "DRAFT",
+          channel: input.channel,
           totalAmountMinor,
           notes: input.notes ?? null,
           createdBy: userId,
@@ -202,10 +203,11 @@ export class OrdersService {
         workspaceId,
         actorUserId: userId,
         eventType: "SALES_ORDER_CREATED",
-        summary: `Created draft Sales Order ${orderNumber} for ${input.partyName}`,
+        summary: `Created draft Sales Order ${orderNumber} for ${input.partyName} via ${input.channel}`,
         metadata: {
           orderId: order.id,
           orderNumber,
+          channel: input.channel,
           totalAmountMinor,
         },
       });
@@ -220,6 +222,9 @@ export class OrdersService {
     const conditions = [eq(salesOrders.workspaceId, workspaceId)];
     if (query.status) {
       conditions.push(eq(salesOrders.status, query.status));
+    }
+    if (query.channel) {
+      conditions.push(eq(salesOrders.channel, query.channel));
     }
 
     const whereClause = and(...conditions);
@@ -413,6 +418,7 @@ export class OrdersService {
       workspaceName: workspaceMeta.name,
       currencyCode: workspaceMeta.currencyCode,
       orderNumber: order.orderNumber,
+      orderChannel: order.channel,
       status: order.status,
       issueDateIso: order.createdAt.toISOString(),
       counterpartyLabel: "BILL TO",

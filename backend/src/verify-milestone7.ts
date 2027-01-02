@@ -51,6 +51,11 @@ async function main() {
       };
       orders: {
         sales: { fulfilledCount: number; confirmedCount: number };
+        salesByChannel: Array<{
+          channel: string;
+          orderCount: number;
+          revenueMinor: number;
+        }>;
         purchases: { fulfilledCount: number };
       };
       lowStockAlerts: unknown[];
@@ -67,6 +72,7 @@ async function main() {
     );
     assert.equal(adminDash.orders.sales.fulfilledCount, 1);
     assert.equal(adminDash.orders.sales.confirmedCount, 1);
+    assert.ok(Array.isArray(adminDash.orders.salesByChannel));
     assert.equal(adminDash.orders.purchases.fulfilledCount, 1);
     assert.ok(adminDash.lowStockAlerts.length >= 2);
     assert.ok(adminDash.stockoutRisks14d.length >= 1);

@@ -161,6 +161,8 @@ describe("StockFlow Backend Core Unit Suite", () => {
 
   it("exports a valid OpenAPI 3.0.3 spec covering all core endpoints and security schemes", () => {
     expect(OPENAPI_SPEC.openapi).toBe("3.0.3");
+    expect(OPENAPI_SPEC.info.title).toContain("StockPulse");
+    expect(OPENAPI_SPEC.components.schemas).toHaveProperty("SalesChannel");
     expect(OPENAPI_SPEC.components.securitySchemes).toHaveProperty("BearerAuth");
     expect(OPENAPI_SPEC.components.securitySchemes).toHaveProperty(
       "WebhookHmacAuth",

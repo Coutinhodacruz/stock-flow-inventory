@@ -1,5 +1,5 @@
 import { Inject, Injectable } from "@nestjs/common";
-import { and, asc, desc, eq, lte, sql } from "drizzle-orm";
+import { and, asc, desc, eq, lte, ne, sql } from "drizzle-orm";
 import type { WorkspaceRole } from "../auth/auth.types.js";
 import { sanitizeVariantForRole } from "../catalog/catalog.service.js";
 import { InventoryToolsService } from "../copilot/inventory-tools.service.js";
@@ -26,6 +26,7 @@ export class DashboardService {
     const [
       snapshot,
       salesByStatusRows,
+      salesByChannelRows,
       purchaseByStatusRows,
       lowStockRows,
       recentActivity,
@@ -41,6 +42,21 @@ export class DashboardService {
         .from(salesOrders)
         .where(eq(salesOrders.workspaceId, workspaceId))
         .groupBy(salesOrders.status),
+      this.db
+        .select({
+          channel: salesOrders.channel,
+          count: sql<number>`COUNT(${salesOrders.id})::int`,
+          totalMinor: sql<number>`COALESCE(SUM(${salesOrders.totalAmountMinor}), 0)::bigint`,
+        })
+        .from(salesOrders)
+        .where(
+          and(
+            eq(salesOrders.workspaceId, workspaceId),
+            ne(salesOrders.status, "CANCELLED"),
+          ),
+        )
+        .groupBy(salesOrders.channel)
+        .orderBy(desc(sql`COALESCE(SUM(${salesOrders.totalAmountMinor}), 0)`)),
       this.db
         .select({
           status: purchaseOrders.status,
@@ -136,6 +152,11 @@ export class DashboardService {
       },
       orders: {
         sales: salesSummary,
+        salesByChannel: salesByChannelRows.map((row) => ({
+          channel: row.channel,
+          orderCount: Number(row.count ?? 0),
+          revenueMinor: Number(row.totalMinor ?? 0),
+        })),
         purchases: purchaseSummary,
       },
       lowStockAlerts: lowStockRows.map((r) => ({

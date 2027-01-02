@@ -1,6 +1,6 @@
-# StockFlow Backend (`@stockflow/backend`)
+# StockPulse Backend (`@stockflow/backend`)
 
-Multi-tenant B2B Inventory, Order Management & AI Co-Pilot backend built with **NestJS 12**, **Drizzle ORM**, **PostgreSQL 16 (`pgvector`)**, and **Zod**.
+Multi-tenant B2B Inventory, Order Management & AI Co-Pilot backend for **StockPulse** (formerly placeholder name *StockFlow*), built with **NestJS 12**, **Drizzle ORM**, **PostgreSQL 16 (`pgvector`)**, and **Zod**.
 
 > **Interactive API Docs (Swagger UI):** Start the backend (`npm run dev`) and open **`http://localhost:4000/docs`** (or import **`http://localhost:4000/openapi.json`** into Postman, Insomnia, or `openapi-typescript`).  
 > **Frontend Integration (Dominic):** Start with [**FRONTEND_HANDOFF.md**](./FRONTEND_HANDOFF.md) for 60-second setup, 1-click demo auth, role visibility rules, TanStack `useInfiniteQuery` ledger pagination, authenticated PDF Blob downloads, and the `POST` SSE streaming AI Co-Pilot snippet.  
@@ -115,13 +115,13 @@ All protected routes expect `Authorization: Bearer <accessToken>`.
 | `POST` | `/workspaces/:workspaceId/ledger/movements` | `ADMIN`, `MANAGER` | Record manual `IN`, `OUT`, or `ADJUSTMENT` movement |
 | `GET` | `/workspaces/:workspaceId/ledger/csv/export` | `VIEWER`+ | Export stock ledger history as CSV |
 | `POST` | `/workspaces/:workspaceId/webhooks/secret` | `ADMIN` | Generate/rotate `whsec_...` POS webhook secret |
-| `POST` | `/webhooks/workspaces/:workspaceId/pos` | `x-stockflow-signature` | Idempotent HMAC-verified POS sale / return / barcode restock ingestion |
+| `POST` | `/webhooks/workspaces/:workspaceId/pos` | `x-stockpulse-signature` | Idempotent HMAC-verified POS sale / return / barcode restock ingestion (also accepts legacy `x-stockflow-signature`) |
 | `GET` | `/workspaces/:workspaceId/activity` | `VIEWER`+ | Live workspace audit stream & automated `LOW_STOCK_ALERT` feed |
 
 ### Sales Orders, Purchase Orders & Branded PDFs
 | Method | Endpoint | Role | Purpose |
 | --- | --- | --- | --- |
-| `GET` / `POST` | `/workspaces/:workspaceId/sales-orders` | `VIEWER`+ / `MANAGER`+ | List or create customer Sales Orders |
+| `GET` / `POST` | `/workspaces/:workspaceId/sales-orders` | `VIEWER`+ / `MANAGER`+ | List (`?status=&channel=`) or create customer Sales Orders (`channel`: `DIRECT \| WHATSAPP \| INSTAGRAM \| TIKTOK \| WALK_IN \| OTHER`) |
 | `GET` | `/workspaces/:workspaceId/sales-orders/:orderId` | `VIEWER`+ | Sales Order detail + enriched line items |
 | `POST` | `/workspaces/:workspaceId/sales-orders/:orderId/status` | `ADMIN`, `MANAGER` | Transition `DRAFT -> CONFIRMED -> FULFILLED / CANCELLED` |
 | `GET` | `/workspaces/:workspaceId/sales-orders/:orderId/invoice.pdf` | `VIEWER`+ | Download branded A4 PDF 1.4 Sales Invoice |

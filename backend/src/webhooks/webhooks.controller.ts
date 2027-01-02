@@ -74,7 +74,9 @@ export class WebhooksController {
     @Param("workspaceId") workspaceId: string,
     @Req() req: RawWebhookRequest,
   ) {
-    const rawSig = req.headers["x-stockflow-signature"];
+    const rawSig =
+      req.headers["x-stockpulse-signature"] ??
+      req.headers["x-stockflow-signature"];
     const signatureHeader = Array.isArray(rawSig) ? rawSig[0] : rawSig;
     const rawBody = req.rawBody ?? JSON.stringify(req.body ?? {});
 
