@@ -200,6 +200,8 @@ export const OPENAPI_SPEC = {
           email: { type: "string", format: "email" },
           fullName: { type: "string", example: "Esther Founder" },
           avatarUrl: { type: "string", nullable: true },
+          emailVerified: { type: "boolean", example: false },
+          emailVerifiedAt: { type: "string", format: "date-time", nullable: true },
         },
       },
       WorkspaceSummary: {
@@ -518,7 +520,20 @@ export const OPENAPI_SPEC = {
           }),
         },
         responses: {
-          "201": { description: "Account created", content: jsonContent(ref("AuthResponse")) },
+          "201": {
+            description: "Account created & verification email dispatched",
+            content: jsonContent({
+              allOf: [
+                ref("AuthResponse"),
+                {
+                  type: "object",
+                  properties: {
+                    verificationEmailSent: { type: "boolean", example: true },
+                  },
+                },
+              ],
+            }),
+          },
           "400": { $ref: "#/components/responses/BadRequest" },
           "409": { $ref: "#/components/responses/Conflict" },
           "429": { $ref: "#/components/responses/TooManyRequests" },
@@ -584,6 +599,71 @@ export const OPENAPI_SPEC = {
         },
       },
     },
+    "/auth/verify-email": {
+      post: {
+        tags: ["Auth"],
+        summary: "Verify user email address with single-use token (24h expiry)",
+        description: "Uses `POST` (not `GET`) so corporate email link scanners cannot prematurely consume single-use verification tokens. Rate-limited to 20 req/min per IP.",
+        requestBody: {
+          required: true,
+          content: jsonContent({
+            type: "object",
+            required: ["token"],
+            properties: {
+              token: { type: "string", minLength: 20, maxLength: 256 },
+            },
+          }),
+        },
+        responses: {
+          "200": {
+            description: "Email verified",
+            content: jsonContent({
+              type: "object",
+              properties: {
+                verified: { type: "boolean", example: true },
+                email: { type: "string", format: "email" },
+                emailVerifiedAt: { type: "string", format: "date-time" },
+              },
+            }),
+          },
+          "400": { $ref: "#/components/responses/BadRequest" },
+          "429": { $ref: "#/components/responses/TooManyRequests" },
+        },
+      },
+    },
+    "/auth/resend-verification": {
+      post: {
+        tags: ["Auth"],
+        summary: "Resend verification email (public, anti-enumeration safe)",
+        description: "Always returns `200` with a generic message so account existence/verification status cannot be probed. Enforces a 60s per-user cooldown internally.",
+        requestBody: {
+          required: true,
+          content: jsonContent({
+            type: "object",
+            required: ["email"],
+            properties: {
+              email: { type: "string", format: "email" },
+            },
+          }),
+        },
+        responses: {
+          "200": {
+            description: "Generic anti-enumeration confirmation",
+            content: jsonContent({
+              type: "object",
+              properties: {
+                message: {
+                  type: "string",
+                  example: "If an unverified account exists for that email, a verification link has been sent.",
+                },
+              },
+            }),
+          },
+          "400": { $ref: "#/components/responses/BadRequest" },
+          "429": { $ref: "#/components/responses/TooManyRequests" },
+        },
+      },
+    },
     "/auth/me": {
       get: {
         tags: ["Auth"],
@@ -601,6 +681,31 @@ export const OPENAPI_SPEC = {
             }),
           },
           "401": { $ref: "#/components/responses/Unauthorized" },
+        },
+      },
+    },
+    "/auth/me/resend-verification": {
+      post: {
+        tags: ["Auth"],
+        summary: "Resend verification email for the currently signed-in user",
+        description: "Enforces a 60-second cooldown (`429`) and returns `alreadyVerified: true` if already verified.",
+        security: bearerSecurity,
+        responses: {
+          "200": {
+            description: "Dispatched or already verified",
+            content: jsonContent({
+              type: "object",
+              properties: {
+                alreadyVerified: { type: "boolean", example: false },
+                sent: { type: "boolean", example: true },
+                provider: { type: "string", enum: ["resend", "dev-log"] },
+                message: { type: "string", example: "Verification email sent." },
+              },
+            }),
+          },
+          "401": { $ref: "#/components/responses/Unauthorized" },
+          "429": { $ref: "#/components/responses/TooManyRequests" },
+          "502": { description: "Resend API provider error" },
         },
       },
     },

@@ -16,8 +16,12 @@ import { ZodValidationPipe } from "../common/pipes/zod-validation.pipe.js";
 import {
   loginSchema,
   registerSchema,
+  resendVerificationSchema,
+  verifyEmailSchema,
   type LoginInput,
   type RegisterInput,
+  type ResendVerificationInput,
+  type VerifyEmailInput,
 } from "./auth.dto.js";
 import { AuthService } from "./auth.service.js";
 import type { AuthenticatedUser } from "./auth.types.js";
@@ -43,9 +47,46 @@ export class AuthController {
     return this.authService.login(body);
   }
 
+  @Post("verify-email")
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(RateLimitGuard)
+  @RateLimit({ keyPrefix: "auth:verify-email", limit: 20, windowMs: 60_000 })
+  verifyEmail(
+    @Body(new ZodValidationPipe(verifyEmailSchema)) body: VerifyEmailInput,
+  ) {
+    return this.authService.verifyEmail(body);
+  }
+
+  @Post("resend-verification")
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(RateLimitGuard)
+  @RateLimit({
+    keyPrefix: "auth:resend-verification",
+    limit: 5,
+    windowMs: 300_000,
+  })
+  resendVerification(
+    @Body(new ZodValidationPipe(resendVerificationSchema))
+    body: ResendVerificationInput,
+  ) {
+    return this.authService.resendVerificationByEmail(body);
+  }
+
   @Get("me")
   @UseGuards(JwtAuthGuard)
   me(@CurrentUser() user: AuthenticatedUser) {
     return this.authService.getMe(user.id);
+  }
+
+  @Post("me/resend-verification")
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(JwtAuthGuard, RateLimitGuard)
+  @RateLimit({
+    keyPrefix: "auth:me-resend-verification",
+    limit: 5,
+    windowMs: 300_000,
+  })
+  resendMyVerification(@CurrentUser() user: AuthenticatedUser) {
+    return this.authService.resendVerificationForUser(user.id);
   }
 }

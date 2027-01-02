@@ -7,6 +7,8 @@ export interface AuthenticatedUser {
   email: string;
   fullName: string;
   avatarUrl: string | null;
+  emailVerified: boolean;
+  emailVerifiedAt: Date | null;
 }
 
 export interface WorkspaceRequestContext {
