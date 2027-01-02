@@ -18,6 +18,7 @@ export interface OrderPdfLineItem {
 export interface OrderPdfDocumentInput {
   documentTitle: "INVOICE" | "PURCHASE ORDER";
   workspaceName: string;
+  workspaceDetails?: string | null;
   currencyCode: string;
   orderNumber: string;
   orderChannel?: string | null;
@@ -98,13 +99,25 @@ export function generateOrderPdfBuffer(input: OrderPdfDocumentInput): Buffer {
   ops.push(
     drawText(
       42,
-      776,
+      778,
       "F1",
       10,
       "StockPulse Inventory & Order Management",
       [0.76, 0.84, 0.95],
     ),
   );
+  if (input.workspaceDetails) {
+    ops.push(
+      drawText(
+        42,
+        762,
+        "F1",
+        8.5,
+        truncateText(input.workspaceDetails, 72),
+        [0.76, 0.84, 0.95],
+      ),
+    );
+  }
   ops.push(
     drawText(400, 798, "F2", 16, input.documentTitle, [1, 1, 1]),
   );

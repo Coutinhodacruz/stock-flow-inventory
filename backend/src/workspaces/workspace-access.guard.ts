@@ -73,6 +73,15 @@ export class WorkspaceAccessGuard implements CanActivate {
           slug: workspaces.slug,
           currencyCode: workspaces.currencyCode,
           subscriptionTier: workspaces.subscriptionTier,
+          industry: workspaces.industry,
+          country: workspaces.country,
+          city: workspaces.city,
+          timezone: workspaces.timezone,
+          businessEmail: workspaces.businessEmail,
+          phone: workspaces.phone,
+          address: workspaces.address,
+          logoUrl: workspaces.logoUrl,
+          taxId: workspaces.taxId,
         },
       })
       .from(workspaceMembers)

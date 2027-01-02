@@ -23,10 +23,12 @@ import {
   inviteMemberSchema,
   updateMemberPermissionsSchema,
   updateMemberRoleSchema,
+  updateWorkspaceSchema,
   type CreateWorkspaceInput,
   type InviteMemberInput,
   type UpdateMemberPermissionsInput,
   type UpdateMemberRoleInput,
+  type UpdateWorkspaceInput,
 } from "./workspaces.dto.js";
 import { WorkspacesService } from "./workspaces.service.js";
 
@@ -66,6 +68,22 @@ export class WorkspacesController {
       myRole: ctx.role,
       myPermissions: ctx.permissions,
     };
+  }
+
+  @Patch(":workspaceId")
+  @UseGuards(WorkspaceAccessGuard)
+  @RequirePermissions("settings:manage")
+  updateWorkspace(
+    @CurrentWorkspace() ctx: WorkspaceRequestContext,
+    @CurrentUser() user: AuthenticatedUser,
+    @Body(new ZodValidationPipe(updateWorkspaceSchema))
+    body: UpdateWorkspaceInput,
+  ) {
+    return this.workspacesService.updateWorkspace(
+      ctx.workspaceId,
+      user.id,
+      body,
+    );
   }
 
   @Get(":workspaceId/members")

@@ -139,6 +139,14 @@ export class DemoService {
             slug: DEMO_WORKSPACE_SLUG,
             currencyCode: "NGN",
             subscriptionTier: "PRO",
+            industry: "Retail & ecommerce",
+            country: "Nigeria",
+            city: "Lagos",
+            timezone: "Africa/Lagos",
+            businessEmail: "orders@lagosmegamart.ng",
+            phone: "+2348095550101",
+            address: "24 Allen Avenue, Ikeja, Lagos",
+            taxId: "RC-1849201",
           })
           .returning();
 

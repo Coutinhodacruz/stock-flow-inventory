@@ -408,14 +408,35 @@ export class OrdersService {
 
   async generateSalesInvoicePdf(
     workspaceId: string,
-    workspaceMeta: { name: string; currencyCode: string },
+    workspaceMeta: {
+      name: string;
+      currencyCode: string;
+      city?: string | null;
+      country?: string | null;
+      address?: string | null;
+      phone?: string | null;
+      businessEmail?: string | null;
+      taxId?: string | null;
+    },
     orderId: string,
   ) {
     const order = await this.getSalesOrderById(workspaceId, orderId);
+    const location = [workspaceMeta.city, workspaceMeta.country]
+      .filter(Boolean)
+      .join(", ");
+    const workspaceDetails = [
+      workspaceMeta.address,
+      location || null,
+      workspaceMeta.phone,
+      workspaceMeta.taxId ? `Tax ID: ${workspaceMeta.taxId}` : null,
+    ]
+      .filter(Boolean)
+      .join(" | ");
 
     const pdfBuffer = generateOrderPdfBuffer({
       documentTitle: "INVOICE",
       workspaceName: workspaceMeta.name,
+      workspaceDetails: workspaceDetails || null,
       currencyCode: workspaceMeta.currencyCode,
       orderNumber: order.orderNumber,
       orderChannel: order.channel,
@@ -715,7 +736,16 @@ export class OrdersService {
 
   async generatePurchaseOrderPdf(
     workspaceId: string,
-    workspaceMeta: { name: string; currencyCode: string },
+    workspaceMeta: {
+      name: string;
+      currencyCode: string;
+      city?: string | null;
+      country?: string | null;
+      address?: string | null;
+      phone?: string | null;
+      businessEmail?: string | null;
+      taxId?: string | null;
+    },
     orderId: string,
   ) {
     const po = await this.getPurchaseOrderById(workspaceId, orderId);
@@ -724,10 +754,22 @@ export class OrdersService {
       po.supplier.phone,
       po.supplier.address,
     ].filter(Boolean);
+    const location = [workspaceMeta.city, workspaceMeta.country]
+      .filter(Boolean)
+      .join(", ");
+    const workspaceDetails = [
+      workspaceMeta.address,
+      location || null,
+      workspaceMeta.phone,
+      workspaceMeta.taxId ? `Tax ID: ${workspaceMeta.taxId}` : null,
+    ]
+      .filter(Boolean)
+      .join(" | ");
 
     const pdfBuffer = generateOrderPdfBuffer({
       documentTitle: "PURCHASE ORDER",
       workspaceName: workspaceMeta.name,
+      workspaceDetails: workspaceDetails || null,
       currencyCode: workspaceMeta.currencyCode,
       orderNumber: po.orderNumber,
       status: po.status,

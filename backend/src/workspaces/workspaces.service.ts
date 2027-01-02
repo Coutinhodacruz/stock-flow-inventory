@@ -22,12 +22,14 @@ import {
   resolveEffectivePermissions,
   type PermissionsOverride,
 } from "./permissions.js";
+import { resolveTimezoneFromLocation } from "./timezone.util.js";
 import type {
   CreateWorkspaceInput,
   InviteMemberInput,
   PermissionsOverrideInput,
   UpdateMemberPermissionsInput,
   UpdateMemberRoleInput,
+  UpdateWorkspaceInput,
 } from "./workspaces.dto.js";
 
 const uuidSchema = z.string().uuid();
@@ -50,6 +52,12 @@ export class WorkspacesService {
   ) {}
 
   async createWorkspace(userId: string, input: CreateWorkspaceInput) {
+    const timezone = resolveTimezoneFromLocation({
+      country: input.country,
+      city: input.city,
+      fallbackTimezone: input.timezone,
+    });
+
     return this.db.transaction(async (tx) => {
       const [workspace] = await tx
         .insert(workspaces)
@@ -57,8 +65,34 @@ export class WorkspacesService {
           name: input.name,
           slug: slugifyWorkspaceName(input.name),
           currencyCode: input.currencyCode,
+          industry: input.industry ?? null,
+          country: input.country ?? null,
+          city: input.city ?? null,
+          timezone,
+          businessEmail: input.businessEmail ?? null,
+          phone: input.phone ?? null,
+          address: input.address ?? null,
+          logoUrl: input.logoUrl ?? null,
+          taxId: input.taxId ?? null,
         })
-        .returning();
+        .returning({
+          id: workspaces.id,
+          name: workspaces.name,
+          slug: workspaces.slug,
+          currencyCode: workspaces.currencyCode,
+          subscriptionTier: workspaces.subscriptionTier,
+          industry: workspaces.industry,
+          country: workspaces.country,
+          city: workspaces.city,
+          timezone: workspaces.timezone,
+          businessEmail: workspaces.businessEmail,
+          phone: workspaces.phone,
+          address: workspaces.address,
+          logoUrl: workspaces.logoUrl,
+          taxId: workspaces.taxId,
+          createdAt: workspaces.createdAt,
+          updatedAt: workspaces.updatedAt,
+        });
 
       await tx.insert(workspaceMembers).values({
         workspaceId: workspace.id,
@@ -66,11 +100,105 @@ export class WorkspacesService {
         role: "ADMIN",
       });
 
+      await tx.insert(activityLogs).values({
+        workspaceId: workspace.id,
+        actorUserId: userId,
+        eventType: "WORKSPACE_CREATED",
+        summary: `Created workspace "${workspace.name}"`,
+        metadata: {
+          currencyCode: workspace.currencyCode,
+          industry: workspace.industry,
+          country: workspace.country,
+          city: workspace.city,
+          timezone: workspace.timezone,
+        },
+      });
+
       return {
         ...workspace,
         role: "ADMIN" as const,
         permissions: resolveEffectivePermissions("ADMIN", null),
       };
+    });
+  }
+
+  async updateWorkspace(
+    workspaceId: string,
+    actorUserId: string,
+    input: UpdateWorkspaceInput,
+  ) {
+    return this.db.transaction(async (tx) => {
+      let nextTimezone = input.timezone;
+
+      if (
+        nextTimezone === undefined &&
+        (input.country !== undefined || input.city !== undefined)
+      ) {
+        const [current] = await tx
+          .select({
+            country: workspaces.country,
+            city: workspaces.city,
+          })
+          .from(workspaces)
+          .where(eq(workspaces.id, workspaceId))
+          .limit(1);
+
+        if (!current) {
+          throw new NotFoundException("Workspace not found");
+        }
+
+        nextTimezone = resolveTimezoneFromLocation({
+          country:
+            input.country !== undefined ? input.country : current.country,
+          city: input.city !== undefined ? input.city : current.city,
+        });
+      }
+
+      const patchValues = {
+        ...input,
+        ...(nextTimezone !== undefined ? { timezone: nextTimezone } : {}),
+      };
+      const updatedFields = Object.keys(patchValues);
+
+      const [updated] = await tx
+        .update(workspaces)
+        .set({
+          ...patchValues,
+          updatedAt: new Date(),
+        })
+        .where(eq(workspaces.id, workspaceId))
+        .returning({
+          id: workspaces.id,
+          name: workspaces.name,
+          slug: workspaces.slug,
+          currencyCode: workspaces.currencyCode,
+          subscriptionTier: workspaces.subscriptionTier,
+          industry: workspaces.industry,
+          country: workspaces.country,
+          city: workspaces.city,
+          timezone: workspaces.timezone,
+          businessEmail: workspaces.businessEmail,
+          phone: workspaces.phone,
+          address: workspaces.address,
+          logoUrl: workspaces.logoUrl,
+          taxId: workspaces.taxId,
+          createdAt: workspaces.createdAt,
+          updatedAt: workspaces.updatedAt,
+        });
+
+      if (!updated) {
+        throw new NotFoundException("Workspace not found");
+      }
+
+      await tx.insert(activityLogs).values({
+        workspaceId,
+        actorUserId,
+        eventType: "WORKSPACE_SETTINGS_UPDATED",
+        summary: `Updated workspace settings (${updatedFields.join(", ")})`,
+        metadata: { updatedFields },
+      });
+
+      return updated;
     });
   }
 

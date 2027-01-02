@@ -225,6 +225,15 @@ export interface WorkspaceSummaryDto {
   slug: string;
   currencyCode: string;
   subscriptionTier: SubscriptionTier;
+  industry?: string | null;
+  country?: string | null;
+  city?: string | null;
+  timezone?: string;
+  businessEmail?: string | null;
+  phone?: string | null;
+  address?: string | null;
+  logoUrl?: string | null;
+  taxId?: string | null;
   role: WorkspaceRole;
   permissions: Permission[];
 }

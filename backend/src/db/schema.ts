@@ -79,6 +79,15 @@ export const workspaces = pgTable("workspaces", {
   subscriptionTier: subscriptionTierEnum("subscription_tier")
     .notNull()
     .default("STARTER"),
+  industry: text("industry"),
+  country: text("country"),
+  city: text("city"),
+  timezone: text("timezone").notNull().default("UTC"),
+  businessEmail: text("business_email"),
+  phone: text("phone"),
+  address: text("address"),
+  logoUrl: text("logo_url"),
+  taxId: text("tax_id"),
   /** HMAC-SHA256 signing secret for external POS / barcode webhook ingestion */
   webhookSecret: text("webhook_secret"),
   createdAt: timestamp("created_at", { withTimezone: true })
