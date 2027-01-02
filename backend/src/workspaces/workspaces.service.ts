@@ -10,18 +10,37 @@ import { z } from "zod";
 import { AuthService, slugifyWorkspaceName } from "../auth/auth.service.js";
 import { DRIZZLE_DB } from "../db/db.module.js";
 import {
+  activityLogs,
   users,
   workspaceMembers,
   workspaces,
   type Database,
 } from "../db/index.js";
+import {
+  PERMISSION_CATALOG,
+  ROLE_DEFAULT_PERMISSIONS,
+  resolveEffectivePermissions,
+  type PermissionsOverride,
+} from "./permissions.js";
 import type {
   CreateWorkspaceInput,
   InviteMemberInput,
+  PermissionsOverrideInput,
+  UpdateMemberPermissionsInput,
   UpdateMemberRoleInput,
 } from "./workspaces.dto.js";
 
 const uuidSchema = z.string().uuid();
+
+function normalizeOverride(
+  input?: PermissionsOverrideInput | null,
+): PermissionsOverride | null {
+  if (!input) return null;
+  const grant = Array.from(new Set(input.grant ?? [])).sort();
+  const revoke = Array.from(new Set(input.revoke ?? [])).sort();
+  if (grant.length === 0 && revoke.length === 0) return null;
+  return { grant, revoke };
+}
 
 @Injectable()
 export class WorkspacesService {
@@ -50,8 +69,16 @@ export class WorkspacesService {
       return {
         ...workspace,
         role: "ADMIN" as const,
+        permissions: resolveEffectivePermissions("ADMIN", null),
       };
     });
+  }
+
+  getPermissionsCatalog() {
+    return {
+      permissions: PERMISSION_CATALOG,
+      roleDefaults: ROLE_DEFAULT_PERMISSIONS,
+    };
   }
 
   async listForUser(userId: string) {
@@ -59,7 +86,7 @@ export class WorkspacesService {
   }
 
   async listMembers(workspaceId: string) {
-    return this.db
+    const rows = await this.db
       .select({
         memberId: workspaceMembers.id,
         userId: users.id,
@@ -67,6 +94,7 @@ export class WorkspacesService {
         fullName: users.fullName,
         avatarUrl: users.avatarUrl,
         role: workspaceMembers.role,
+        permissionsOverride: workspaceMembers.permissionsOverride,
         hasActivatedAccount: sql<boolean>`${users.passwordHash} IS NOT NULL`,
         invitedAt: workspaceMembers.invitedAt,
       })
@@ -74,10 +102,19 @@ export class WorkspacesService {
       .innerJoin(users, eq(workspaceMembers.userId, users.id))
       .where(eq(workspaceMembers.workspaceId, workspaceId))
       .orderBy(asc(workspaceMembers.invitedAt));
+
+    return rows.map((row) => ({
+      ...row,
+      permissions: resolveEffectivePermissions(
+        row.role,
+        row.permissionsOverride,
+      ),
+    }));
   }
 
   async inviteMember(workspaceId: string, input: InviteMemberInput) {
     const normalizedEmail = input.email.trim().toLowerCase();
+    const override = normalizeOverride(input.permissionsOverride);
 
     return this.db.transaction(async (tx) => {
       let [targetUser] = await tx
@@ -122,6 +159,7 @@ export class WorkspacesService {
           workspaceId,
           userId: targetUser.id,
           role: input.role,
+          permissionsOverride: override,
         })
         .returning();
 
@@ -131,6 +169,11 @@ export class WorkspacesService {
         email: targetUser.email,
         fullName: targetUser.fullName,
         role: membership.role,
+        permissionsOverride: membership.permissionsOverride,
+        permissions: resolveEffectivePermissions(
+          membership.role,
+          membership.permissionsOverride,
+        ),
         hasActivatedAccount: Boolean(targetUser.passwordHash),
         invitedAt: membership.invitedAt,
       };
@@ -187,7 +230,117 @@ export class WorkspacesService {
         .where(eq(workspaceMembers.id, memberId))
         .returning();
 
-      return updated;
+      return {
+        ...updated,
+        permissions: resolveEffectivePermissions(
+          updated.role,
+          updated.permissionsOverride,
+        ),
+      };
+    });
+  }
+
+  async updateMemberPermissions(
+    workspaceId: string,
+    memberId: string,
+    actorUserId: string,
+    input: UpdateMemberPermissionsInput,
+  ) {
+    if (!uuidSchema.safeParse(memberId).success) {
+      throw new BadRequestException("Invalid memberId UUID format");
+    }
+
+    const normalizedOverride = normalizeOverride(input);
+
+    return this.db.transaction(async (tx) => {
+      const [member] = await tx
+        .select({
+          id: workspaceMembers.id,
+          userId: workspaceMembers.userId,
+          role: workspaceMembers.role,
+          permissionsOverride: workspaceMembers.permissionsOverride,
+          email: users.email,
+          fullName: users.fullName,
+        })
+        .from(workspaceMembers)
+        .innerJoin(users, eq(workspaceMembers.userId, users.id))
+        .where(
+          and(
+            eq(workspaceMembers.id, memberId),
+            eq(workspaceMembers.workspaceId, workspaceId),
+          ),
+        )
+        .limit(1);
+
+      if (!member) {
+        throw new NotFoundException("Workspace member not found");
+      }
+
+      const currentPermissions = resolveEffectivePermissions(
+        member.role,
+        member.permissionsOverride,
+      );
+      const nextPermissions = resolveEffectivePermissions(
+        member.role,
+        normalizedOverride,
+      );
+
+      // Lockout guard: prevent revoking `team:manage` from the last member who holds it
+      if (
+        currentPermissions.includes("team:manage") &&
+        !nextPermissions.includes("team:manage")
+      ) {
+        const allMembers = await tx
+          .select({
+            id: workspaceMembers.id,
+            role: workspaceMembers.role,
+            permissionsOverride: workspaceMembers.permissionsOverride,
+          })
+          .from(workspaceMembers)
+          .where(eq(workspaceMembers.workspaceId, workspaceId));
+
+        const otherTeamManagers = allMembers.filter((m) => {
+          if (m.id === member.id) return false;
+          return resolveEffectivePermissions(
+            m.role,
+            m.permissionsOverride,
+          ).includes("team:manage");
+        });
+
+        if (otherTeamManagers.length === 0) {
+          throw new BadRequestException(
+            "Cannot revoke 'team:manage' from the last member able to manage team permissions.",
+          );
+        }
+      }
+
+      const [updated] = await tx
+        .update(workspaceMembers)
+        .set({ permissionsOverride: normalizedOverride })
+        .where(eq(workspaceMembers.id, memberId))
+        .returning();
+
+      await tx.insert(activityLogs).values({
+        workspaceId,
+        actorUserId,
+        eventType: "MEMBER_PERMISSIONS_UPDATED",
+        summary: `Updated permissions override for ${member.fullName} (${member.role})`,
+        metadata: {
+          memberId: member.id,
+          targetUserId: member.userId,
+          targetEmail: member.email,
+          grant: normalizedOverride?.grant ?? [],
+          revoke: normalizedOverride?.revoke ?? [],
+        },
+      });
+
+      return {
+        memberId: updated.id,
+        userId: updated.userId,
+        role: updated.role,
+        permissionsOverride: updated.permissionsOverride,
+        permissions: nextPermissions,
+      };
     });
   }
 }

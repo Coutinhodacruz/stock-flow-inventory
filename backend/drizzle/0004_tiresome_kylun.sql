@@ -1,0 +1,1 @@
+ALTER TABLE "workspace_members" ADD COLUMN "permissions_override" jsonb DEFAULT 'null'::jsonb;

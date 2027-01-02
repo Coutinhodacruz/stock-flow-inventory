@@ -114,6 +114,10 @@ export const workspaceMembers = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
     role: workspaceRoleEnum("role").notNull().default("VIEWER"),
+    /** Optional per-member permission overrides layered on top of role defaults */
+    permissionsOverride: jsonb("permissions_override")
+      .$type<{ grant?: string[]; revoke?: string[] } | null>()
+      .default(null),
     invitedAt: timestamp("invited_at", { withTimezone: true })
       .notNull()
       .defaultNow(),

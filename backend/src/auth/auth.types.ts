@@ -1,3 +1,5 @@
+import type { Permission } from "../workspaces/permissions.js";
+
 export type WorkspaceRole = "ADMIN" | "MANAGER" | "VIEWER";
 
 export interface AuthenticatedUser {
@@ -10,6 +12,7 @@ export interface AuthenticatedUser {
 export interface WorkspaceRequestContext {
   workspaceId: string;
   role: WorkspaceRole;
+  permissions: Permission[];
   workspace: {
     id: string;
     name: string;

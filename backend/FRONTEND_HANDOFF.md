@@ -169,27 +169,64 @@ const nextActions = ALLOWED_ORDER_TRANSITIONS[order.status]; // DRAFT -> ["CONFI
 
 ### A. App Shell, Workspace Switcher & Team RBAC Modal
 
-| Method | Endpoint | Role | Purpose |
+| Method | Endpoint | Permission | Purpose |
 | --- | --- | --- | --- |
-| `GET` | `/workspaces` | Any auth | Populate workspace switcher |
+| `GET` | `/workspaces` | Any auth | Populate workspace switcher (each workspace includes `permissions: Permission[]`) |
 | `POST` | `/workspaces` | Any auth | `{ name, currencyCode?: "NGN" \| "USD" }` |
-| `GET` | `/workspaces/:workspaceId` | `VIEWER`+ | Workspace metadata + `myRole` |
-| `GET` | `/workspaces/:workspaceId/members` | `VIEWER`+ | Team list (`memberId, userId, email, fullName, role, hasActivatedAccount`) |
-| `POST` | `/workspaces/:workspaceId/members` | `ADMIN` | Invite `{ email, fullName?, role }` |
-| `PATCH` | `/workspaces/:workspaceId/members/:memberId` | `ADMIN` | Update `{ role }` (backend blocks demoting last `ADMIN` with `400`) |
+| `GET` | `/workspaces/permissions/catalog` | Any auth | Full 22-permission screen catalog + `roleDefaults` matrix for building the Team Access checkboxes |
+| `GET` | `/workspaces/:workspaceId` | Member | Workspace metadata + `myRole` + resolved `myPermissions: Permission[]` |
+| `GET` | `/workspaces/:workspaceId/members` | `team:read` | Team list (`memberId, userId, email, fullName, role, permissionsOverride, permissions, hasActivatedAccount`) |
+| `POST` | `/workspaces/:workspaceId/members` | `team:manage` | Invite `{ email, fullName?, role, permissionsOverride?: { grant?, revoke? } }` |
+| `PATCH` | `/workspaces/:workspaceId/members/:memberId` | `team:manage` | Update `{ role }` (backend blocks demoting last `ADMIN` with `400`) |
+| `PATCH` | `/workspaces/:workspaceId/members/:memberId/permissions` | `team:manage` | Update per-member `{ grant?: Permission[], revoke?: Permission[] }` (blocks removing last `team:manage` with `400`) |
 
-**UI Visibility Matrix by Role**
+**Screen-Gating Helper (`usePermissions()` / `can()`)**
+
+Effective permissions are always computed server-side as:
+`roleDefaults[role] + permissionsOverride.grant - permissionsOverride.revoke`
+
+Never check `role === "ADMIN"` directly in React — gate sidebar links, routes, columns, and action buttons using `myPermissions`:
+
+```ts
+import type { Permission } from "@stockflow/shared";
+
+export function usePermissions(myPermissions: ReadonlyArray<Permission> = []) {
+  const permSet = new Set<Permission>(myPermissions);
+  return {
+    permissions: myPermissions,
+    can: (permission: Permission) => permSet.has(permission),
+    canAny: (...list: Permission[]) => list.some((p) => permSet.has(p)),
+  };
+}
+
+// Sidebar / Route Guards
+// - Dashboard:       can("dashboard:read")
+// - Inventory:       can("products:read")    | Add/Edit: can("products:write")  | CSV Import: can("catalog:import")
+// - Costs & Margins: can("margins:read")     | Edit Cost: can("margins:write")
+// - Stock Ledger:    can("ledger:read")      | Adjust:    can("ledger:adjust")
+// - Sales Orders:    can("sales_orders:read")| Create/Status: can("sales_orders:write")
+// - Purchase Orders: can("purchase_orders:read") | Create/Status: can("purchase_orders:write")
+// - Suppliers:       can("suppliers:read")   | Add/Edit:  can("suppliers:write")
+// - Activity Feed:   can("activity:read")
+// - AI Co-Pilot:     can("copilot:use")      | Docs:      can("copilot:documents:write")
+// - Team & Access:   can("team:read")        | Invite/Edit Overrides: can("team:manage")
+// - Settings:        can("settings:read")    | Edit:      can("settings:manage")
+// - POS Webhooks:    can("webhooks:manage")
+```
+
+**Default Permission Matrix by Role (before per-member overrides)**
 
 | UI Element / Route | `ADMIN` | `MANAGER` | `VIEWER` |
 | --- | :---: | :---: | :---: |
 | Catalog, Low-Stock, Ledger History, Activity Feed | Read / Write | Read / Write | Read only |
-| Cost Price & Profit Margin columns (`costPriceMinor`, `unitMarginMinor`) | Visible / Editable | **Hidden (`null` from API)** | **Hidden (`null` from API)** |
-| Dashboard Cost Value & Gross Profit cards | Visible | **Hidden (`null` from API)** | **Hidden (`null` from API)** |
-| Create/Confirm/Fulfill Sales Orders & Download Sales Invoice PDF | Yes | Yes | View & Download PDF only |
-| Purchase Orders tab & PO PDF download | Yes | Yes | **Hidden (`403` from API)** |
+| Cost Price & Profit Margin columns (`margins:read` / `margins:write`) | Visible / Editable | **Hidden (`null` from API)** | **Hidden (`null` from API)** |
+| Dashboard Cost Value & Gross Profit cards (`margins:read`) | Visible | **Hidden (`null` from API)** | **Hidden (`null` from API)** |
+| Create/Confirm/Fulfill Sales Orders (`sales_orders:write`) | Yes | Yes | View & PDF only |
+| Purchase Orders tab & PO PDF download (`purchase_orders:read` / `write`) | Yes | Yes | **Hidden (`403` from API)** |
 | Manual Stock Adjustment, CSV Import, Image Upload, PDF Doc Upload | Yes | Yes | Hidden |
-| Team Invites, Role Updates & POS Webhook Secret Rotation | Yes | Hidden | Hidden |
-| AI Inventory Co-Pilot Chat | Yes | Yes | Yes *(cost redacted automatically)* |
+| Team List (`team:read`) | Yes | Read only | **Hidden (`403` from API)** |
+| Team Invites, Overrides & POS Webhook Secret Rotation (`team:manage`, `webhooks:manage`) | Yes | Hidden | Hidden |
+| AI Inventory Co-Pilot Chat (`copilot:use`) | Yes | Yes | Yes *(cost redacted automatically)* |
 
 ---
 

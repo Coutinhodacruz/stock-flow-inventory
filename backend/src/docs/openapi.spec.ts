@@ -114,6 +114,42 @@ export const OPENAPI_SPEC = {
         type: "string",
         enum: ["ADMIN", "MANAGER", "VIEWER"],
       },
+      Permission: {
+        type: "string",
+        enum: [
+          "dashboard:read",
+          "products:read",
+          "products:write",
+          "catalog:import",
+          "margins:read",
+          "margins:write",
+          "ledger:read",
+          "ledger:adjust",
+          "sales_orders:read",
+          "sales_orders:write",
+          "purchase_orders:read",
+          "purchase_orders:write",
+          "suppliers:read",
+          "suppliers:write",
+          "activity:read",
+          "copilot:use",
+          "copilot:documents:write",
+          "team:read",
+          "team:manage",
+          "settings:read",
+          "settings:manage",
+          "webhooks:manage",
+        ],
+      },
+      PermissionsOverride: {
+        type: "object",
+        properties: {
+          grant: { type: "array", items: ref("Permission") },
+          revoke: { type: "array", items: ref("Permission") },
+        },
+        description:
+          "Optional per-member overrides layered on top of role default permissions (`defaults + grant - revoke`). Keys cannot appear in both arrays.",
+      },
       OrderStatus: {
         type: "string",
         enum: ["DRAFT", "CONFIRMED", "FULFILLED", "CANCELLED"],
@@ -175,6 +211,7 @@ export const OPENAPI_SPEC = {
           currencyCode: { type: "string", example: "NGN" },
           subscriptionTier: { type: "string", enum: ["STARTER", "GROWTH", "PRO"] },
           role: ref("WorkspaceRole"),
+          permissions: { type: "array", items: ref("Permission") },
           joinedAt: { type: "string", format: "date-time" },
         },
       },
@@ -195,6 +232,11 @@ export const OPENAPI_SPEC = {
           fullName: { type: "string" },
           avatarUrl: { type: "string", nullable: true },
           role: ref("WorkspaceRole"),
+          permissionsOverride: {
+            allOf: [ref("PermissionsOverride")],
+            nullable: true,
+          },
+          permissions: { type: "array", items: ref("Permission") },
           hasActivatedAccount: { type: "boolean" },
           invitedAt: { type: "string", format: "date-time" },
         },
@@ -600,10 +642,47 @@ export const OPENAPI_SPEC = {
         },
       },
     },
+    "/workspaces/permissions/catalog": {
+      get: {
+        tags: ["Workspaces"],
+        summary: "List atomic RBAC permission catalog & default role matrices",
+        security: bearerSecurity,
+        responses: {
+          "200": {
+            description: "Permission catalog grouped by screen plus role defaults",
+            content: jsonContent({
+              type: "object",
+              properties: {
+                permissions: {
+                  type: "array",
+                  items: {
+                    type: "object",
+                    properties: {
+                      key: ref("Permission"),
+                      screen: { type: "string", example: "Sales Orders" },
+                      action: { type: "string", enum: ["read", "write"] },
+                      label: { type: "string", example: "Create & Transition Sales Orders" },
+                    },
+                  },
+                },
+                roleDefaults: {
+                  type: "object",
+                  additionalProperties: {
+                    type: "array",
+                    items: ref("Permission"),
+                  },
+                },
+              },
+            }),
+          },
+          "401": { $ref: "#/components/responses/Unauthorized" },
+        },
+      },
+    },
     "/workspaces/{workspaceId}": {
       get: {
         tags: ["Workspaces"],
-        summary: "Get workspace metadata & caller's myRole",
+        summary: "Get workspace metadata, caller's myRole & resolved myPermissions",
         security: bearerSecurity,
         parameters: [workspaceIdParam],
         responses: {
@@ -615,7 +694,7 @@ export const OPENAPI_SPEC = {
     "/workspaces/{workspaceId}/members": {
       get: {
         tags: ["Workspaces"],
-        summary: "List workspace members (VIEWER+)",
+        summary: "List workspace members & resolved permissions (`team:read`)",
         security: bearerSecurity,
         parameters: [workspaceIdParam],
         responses: {
@@ -628,7 +707,7 @@ export const OPENAPI_SPEC = {
       },
       post: {
         tags: ["Workspaces"],
-        summary: "Invite a team member (ADMIN only)",
+        summary: "Invite a team member with optional permissionsOverride (`team:manage`)",
         security: bearerSecurity,
         parameters: [workspaceIdParam],
         requestBody: {
@@ -640,6 +719,7 @@ export const OPENAPI_SPEC = {
               email: { type: "string", format: "email" },
               fullName: { type: "string", minLength: 2, maxLength: 120 },
               role: { type: "string", enum: ["ADMIN", "MANAGER", "VIEWER"], default: "VIEWER" },
+              permissionsOverride: ref("PermissionsOverride"),
             },
           }),
         },
@@ -653,7 +733,7 @@ export const OPENAPI_SPEC = {
     "/workspaces/{workspaceId}/members/{memberId}": {
       patch: {
         tags: ["Workspaces"],
-        summary: "Update member role (ADMIN only; protects last ADMIN)",
+        summary: "Update member role (`team:manage`; protects last ADMIN)",
         security: bearerSecurity,
         parameters: [workspaceIdParam, uuidPathParam("memberId", "Workspace membership UUID.")],
         requestBody: {
@@ -666,6 +746,37 @@ export const OPENAPI_SPEC = {
         },
         responses: {
           "200": { description: "Role updated", content: jsonContent(ref("WorkspaceMember")) },
+          ...standardErrorResponses,
+        },
+      },
+    },
+    "/workspaces/{workspaceId}/members/{memberId}/permissions": {
+      patch: {
+        tags: ["Workspaces"],
+        summary: "Update per-member grant/revoke permission overrides (`team:manage`; prevents removing last `team:manage`)",
+        security: bearerSecurity,
+        parameters: [workspaceIdParam, uuidPathParam("memberId", "Workspace membership UUID.")],
+        requestBody: {
+          required: true,
+          content: jsonContent(ref("PermissionsOverride")),
+        },
+        responses: {
+          "200": {
+            description: "Updated member override & effective permissions",
+            content: jsonContent({
+              type: "object",
+              properties: {
+                memberId: { type: "string", format: "uuid" },
+                userId: { type: "string", format: "uuid" },
+                role: ref("WorkspaceRole"),
+                permissionsOverride: {
+                  allOf: [ref("PermissionsOverride")],
+                  nullable: true,
+                },
+                permissions: { type: "array", items: ref("Permission") },
+              },
+            }),
+          },
           ...standardErrorResponses,
         },
       },

@@ -14,6 +14,14 @@ import {
   type Database,
 } from "../db/index.js";
 
+import {
+  hasPermission,
+  resolvePermissionList,
+  type Permission,
+} from "../workspaces/permissions.js";
+
+type RoleOrPermissions = WorkspaceRole | ReadonlyArray<Permission>;
+
 @Injectable()
 export class DashboardService {
   constructor(
@@ -22,7 +30,14 @@ export class DashboardService {
     private readonly inventoryTools: InventoryToolsService,
   ) {}
 
-  async getWorkspaceDashboard(workspaceId: string, role: WorkspaceRole) {
+  async getWorkspaceDashboard(
+    workspaceId: string,
+    roleOrPermissions: RoleOrPermissions,
+  ) {
+    const canReadMargins = hasPermission(
+      resolvePermissionList(roleOrPermissions),
+      "margins:read",
+    );
     const [
       snapshot,
       salesByStatusRows,
@@ -32,7 +47,7 @@ export class DashboardService {
       recentActivity,
       stockoutRisks,
     ] = await Promise.all([
-      this.inventoryTools.getWorkspaceSnapshot(workspaceId, role),
+      this.inventoryTools.getWorkspaceSnapshot(workspaceId, roleOrPermissions),
       this.db
         .select({
           status: salesOrders.status,
@@ -146,7 +161,7 @@ export class DashboardService {
       inventory: {
         ...snapshot,
         potentialGrossProfitMinor:
-          role === "ADMIN" && snapshot.costStockValueMinor !== null
+          canReadMargins && snapshot.costStockValueMinor !== null
             ? snapshot.retailStockValueMinor - snapshot.costStockValueMinor
             : null,
       },
@@ -161,7 +176,7 @@ export class DashboardService {
       },
       lowStockAlerts: lowStockRows.map((r) => ({
         productName: r.productName,
-        ...sanitizeVariantForRole(r.variant, role),
+        ...sanitizeVariantForRole(r.variant, roleOrPermissions),
       })),
       stockoutRisks14d: stockoutRisks.slice(0, 5),
       recentActivity,

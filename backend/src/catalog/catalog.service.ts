@@ -33,6 +33,11 @@ import {
   StockLedgerService,
   type DbTransaction,
 } from "../ledger/stock-ledger.service.js";
+import {
+  hasPermission,
+  resolvePermissionList,
+  type Permission,
+} from "../workspaces/permissions.js";
 import type {
   CreateProductInput,
   CreateSupplierInput,
@@ -47,6 +52,7 @@ import type {
 const uuidSchema = z.string().uuid();
 
 type VariantRow = typeof productVariants.$inferSelect;
+type RoleOrPermissions = WorkspaceRole | ReadonlyArray<Permission>;
 
 function assertValidUuid(id: string, label: string): void {
   if (!uuidSchema.safeParse(id).success) {
@@ -55,23 +61,26 @@ function assertValidUuid(id: string, label: string): void {
 }
 
 /**
- * Masks sensitive unit cost and profit margin fields for non-ADMIN roles
- * (PRD RBAC requirement: allow order entry without exposing owner profit margins).
+ * Masks sensitive unit cost and profit margin fields for callers lacking `margins:read`
+ * (allows order entry and inventory browsing without exposing owner profit margins).
  */
 export function sanitizeVariantForRole(
   variant: VariantRow,
-  role: WorkspaceRole,
+  roleOrPermissions: RoleOrPermissions,
 ) {
-  const isAdmin = role === "ADMIN";
+  const canReadMargins = hasPermission(
+    resolvePermissionList(roleOrPermissions),
+    "margins:read",
+  );
   return {
     id: variant.id,
     workspaceId: variant.workspaceId,
     productId: variant.productId,
     sku: variant.sku,
     attributes: variant.attributes,
-    costPriceMinor: isAdmin ? variant.costPriceMinor : null,
+    costPriceMinor: canReadMargins ? variant.costPriceMinor : null,
     sellingPriceMinor: variant.sellingPriceMinor,
-    unitMarginMinor: isAdmin
+    unitMarginMinor: canReadMargins
       ? variant.sellingPriceMinor - variant.costPriceMinor
       : null,
     lowStockThreshold: variant.lowStockThreshold,
@@ -150,17 +159,21 @@ export class CatalogService {
       workspaceId: string;
       productId: string;
       userId: string;
-      role: WorkspaceRole;
+      roleOrPermissions: RoleOrPermissions;
       input: CreateVariantInput;
     },
   ): Promise<VariantRow> {
+    const canWriteMargins = hasPermission(
+      resolvePermissionList(params.roleOrPermissions),
+      "margins:write",
+    );
     if (
-      params.role !== "ADMIN" &&
+      !canWriteMargins &&
       params.input.costPriceMinor !== undefined &&
       params.input.costPriceMinor > 0
     ) {
       throw new ForbiddenException(
-        "Only ADMINs can set unit cost prices (profit margin fields)",
+        "Missing permission 'margins:write' to set unit cost prices (profit margin fields)",
       );
     }
 
@@ -219,7 +232,7 @@ export class CatalogService {
   async createProduct(
     workspaceId: string,
     userId: string,
-    role: WorkspaceRole,
+    roleOrPermissions: RoleOrPermissions,
     input: CreateProductInput,
   ) {
     // Catch duplicate SKUs inside the same request payload upfront
@@ -253,7 +266,7 @@ export class CatalogService {
             workspaceId,
             productId: product.id,
             userId,
-            role,
+            roleOrPermissions,
             input: variantInput,
           },
         );
@@ -262,14 +275,16 @@ export class CatalogService {
 
       return {
         ...product,
-        variants: createdVariants.map((v) => sanitizeVariantForRole(v, role)),
+        variants: createdVariants.map((v) =>
+          sanitizeVariantForRole(v, roleOrPermissions),
+        ),
       };
     });
   }
 
   async listProducts(
     workspaceId: string,
-    role: WorkspaceRole,
+    roleOrPermissions: RoleOrPermissions,
     query: ListProductsQuery,
   ) {
     const conditions = [eq(products.workspaceId, workspaceId)];
@@ -357,7 +372,7 @@ export class CatalogService {
       items: productRows.map((p) => ({
         ...p,
         variants: (variantsByProduct.get(p.id) ?? []).map((v) =>
-          sanitizeVariantForRole(v, role),
+          sanitizeVariantForRole(v, roleOrPermissions),
         ),
       })),
       total,
@@ -369,7 +384,7 @@ export class CatalogService {
   async getProductById(
     workspaceId: string,
     productId: string,
-    role: WorkspaceRole,
+    roleOrPermissions: RoleOrPermissions,
   ) {
     assertValidUuid(productId, "productId");
 
@@ -398,7 +413,9 @@ export class CatalogService {
 
     return {
       ...product,
-      variants: variants.map((v) => sanitizeVariantForRole(v, role)),
+      variants: variants.map((v) =>
+        sanitizeVariantForRole(v, roleOrPermissions),
+      ),
     };
   }
 
@@ -430,7 +447,7 @@ export class CatalogService {
     workspaceId: string,
     productId: string,
     userId: string,
-    role: WorkspaceRole,
+    roleOrPermissions: RoleOrPermissions,
     input: CreateVariantInput,
   ) {
     assertValidUuid(productId, "productId");
@@ -455,25 +472,29 @@ export class CatalogService {
         workspaceId,
         productId,
         userId,
-        role,
+        roleOrPermissions,
         input,
       });
 
-      return sanitizeVariantForRole(created, role);
+      return sanitizeVariantForRole(created, roleOrPermissions);
     });
   }
 
   async updateVariant(
     workspaceId: string,
     variantId: string,
-    role: WorkspaceRole,
+    roleOrPermissions: RoleOrPermissions,
     input: UpdateVariantInput,
   ) {
     assertValidUuid(variantId, "variantId");
 
-    if (role !== "ADMIN" && input.costPriceMinor !== undefined) {
+    const canWriteMargins = hasPermission(
+      resolvePermissionList(roleOrPermissions),
+      "margins:write",
+    );
+    if (!canWriteMargins && input.costPriceMinor !== undefined) {
       throw new ForbiddenException(
-        "Only ADMINs can modify unit cost prices (profit margin fields)",
+        "Missing permission 'margins:write' to modify unit cost prices (profit margin fields)",
       );
     }
 
@@ -528,11 +549,14 @@ export class CatalogService {
         )
         .returning();
 
-      return sanitizeVariantForRole(updated, role);
+      return sanitizeVariantForRole(updated, roleOrPermissions);
     });
   }
 
-  async listLowStockVariants(workspaceId: string, role: WorkspaceRole) {
+  async listLowStockVariants(
+    workspaceId: string,
+    roleOrPermissions: RoleOrPermissions,
+  ) {
     const rows = await this.db
       .select({
         variant: productVariants,
@@ -556,7 +580,7 @@ export class CatalogService {
       );
 
     return rows.map((row) => ({
-      ...sanitizeVariantForRole(row.variant, role),
+      ...sanitizeVariantForRole(row.variant, roleOrPermissions),
       productName: row.productName,
       category: row.category,
     }));
@@ -569,9 +593,13 @@ export class CatalogService {
   async importCatalogCsv(
     workspaceId: string,
     userId: string,
-    role: WorkspaceRole,
+    roleOrPermissions: RoleOrPermissions,
     input: ImportCatalogCsvInput,
   ) {
+    const canWriteMargins = hasPermission(
+      resolvePermissionList(roleOrPermissions),
+      "margins:write",
+    );
     let parsed: ReturnType<typeof parseCsvRecords>;
     try {
       parsed = parseCsvRecords(input.csvText);
@@ -662,11 +690,12 @@ export class CatalogService {
         continue;
       }
 
-      if (role !== "ADMIN" && costPriceMinor > 0) {
+      if (!canWriteMargins && costPriceMinor > 0) {
         errors.push({
           rowNumber: row.rowNumber,
           sku: rawSku,
-          message: "Only ADMINs can import non-zero cost_price_minor values",
+          message:
+            "Missing permission 'margins:write' to import non-zero cost_price_minor values",
         });
         continue;
       }
@@ -819,7 +848,7 @@ export class CatalogService {
             workspaceId,
             productId: createdProduct.id,
             userId,
-            role,
+            roleOrPermissions,
             input: variantInput,
           });
           importedVariantsCount++;
@@ -848,9 +877,12 @@ export class CatalogService {
 
   async exportCatalogCsv(
     workspaceId: string,
-    role: WorkspaceRole,
+    roleOrPermissions: RoleOrPermissions,
   ): Promise<string> {
-    const isAdmin = role === "ADMIN";
+    const canReadMargins = hasPermission(
+      resolvePermissionList(roleOrPermissions),
+      "margins:read",
+    );
     const rows = await this.db
       .select({
         productName: products.name,
@@ -893,7 +925,7 @@ export class CatalogService {
       r.description ?? "",
       r.isActive,
       r.sku,
-      isAdmin ? r.costPriceMinor : "",
+      canReadMargins ? r.costPriceMinor : "",
       r.sellingPriceMinor,
       r.lowStockThreshold,
       r.currentStock,

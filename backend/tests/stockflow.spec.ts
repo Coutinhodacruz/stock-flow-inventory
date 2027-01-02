@@ -14,6 +14,11 @@ import { extractTextFromPdfBuffer, chunkDocumentText } from "../src/copilot/pdf-
 import { OPENAPI_SPEC } from "../src/docs/openapi.spec.js";
 import { detectVerifiedImageFormat } from "../src/uploads/image-signature.util.js";
 import { createS3PresignedPutUrl } from "../src/uploads/s3-presign.util.js";
+import {
+  PERMISSIONS,
+  ROLE_DEFAULT_PERMISSIONS,
+  resolveEffectivePermissions,
+} from "../src/workspaces/permissions.js";
 
 // Valid minimal 1x1 transparent PNG
 const ONE_BY_ONE_PNG = Buffer.from(
@@ -163,11 +168,19 @@ describe("StockFlow Backend Core Unit Suite", () => {
     expect(OPENAPI_SPEC.openapi).toBe("3.0.3");
     expect(OPENAPI_SPEC.info.title).toContain("StockPulse");
     expect(OPENAPI_SPEC.components.schemas).toHaveProperty("SalesChannel");
+    expect(OPENAPI_SPEC.components.schemas).toHaveProperty("Permission");
+    expect(OPENAPI_SPEC.components.schemas).toHaveProperty(
+      "PermissionsOverride",
+    );
     expect(OPENAPI_SPEC.components.securitySchemes).toHaveProperty("BearerAuth");
     expect(OPENAPI_SPEC.components.securitySchemes).toHaveProperty(
       "WebhookHmacAuth",
     );
     expect(OPENAPI_SPEC.paths).toHaveProperty("/auth/demo");
+    expect(OPENAPI_SPEC.paths).toHaveProperty("/workspaces/permissions/catalog");
+    expect(OPENAPI_SPEC.paths).toHaveProperty(
+      "/workspaces/{workspaceId}/members/{memberId}/permissions",
+    );
     expect(OPENAPI_SPEC.paths).toHaveProperty(
       "/workspaces/{workspaceId}/dashboard",
     );
@@ -183,5 +196,35 @@ describe("StockFlow Backend Core Unit Suite", () => {
     expect(OPENAPI_SPEC.paths).toHaveProperty(
       "/webhooks/workspaces/{workspaceId}/pos",
     );
+  });
+
+  it("resolves effective RBAC permissions from role defaults and grant/revoke overrides", () => {
+    expect(ROLE_DEFAULT_PERMISSIONS.ADMIN).toHaveLength(PERMISSIONS.length);
+    expect(ROLE_DEFAULT_PERMISSIONS.MANAGER).toHaveLength(16);
+    expect(ROLE_DEFAULT_PERMISSIONS.VIEWER).toHaveLength(7);
+
+    // VIEWER defaults exclude write/margin/PO/team access
+    const viewerDefaults = resolveEffectivePermissions("VIEWER", null);
+    expect(viewerDefaults).toContain("sales_orders:read");
+    expect(viewerDefaults).not.toContain("sales_orders:write");
+    expect(viewerDefaults).not.toContain("purchase_orders:read");
+    expect(viewerDefaults).not.toContain("margins:read");
+    expect(viewerDefaults).not.toContain("team:read");
+
+    // Granting a custom permission adds it without leaking unrelated privileges
+    const viewerWithSalesWrite = resolveEffectivePermissions("VIEWER", {
+      grant: ["sales_orders:write", "unknown:fake_perm"],
+    });
+    expect(viewerWithSalesWrite).toContain("sales_orders:write");
+    expect(viewerWithSalesWrite).not.toContain("products:write");
+    expect(viewerWithSalesWrite).not.toContain("margins:read");
+    expect(viewerWithSalesWrite).not.toContain("unknown:fake_perm");
+
+    // Revoking a default permission removes it cleanly
+    const managerNoPoWrite = resolveEffectivePermissions("MANAGER", {
+      revoke: ["purchase_orders:write"],
+    });
+    expect(managerNoPoWrite).toContain("purchase_orders:read");
+    expect(managerNoPoWrite).not.toContain("purchase_orders:write");
   });
 });
