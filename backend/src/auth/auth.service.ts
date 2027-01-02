@@ -35,6 +35,7 @@ import { EmailService } from "./email.service.js";
 import { signAccessToken } from "./jwt.util.js";
 import { hashPassword, verifyPassword } from "./password.util.js";
 import { resolveEffectivePermissions } from "../workspaces/permissions.js";
+import { resolveTimezoneFromLocation } from "../workspaces/timezone.util.js";
 
 const VERIFICATION_TOKEN_TTL_HOURS = 24;
 const RESEND_COOLDOWN_MS = 60_000;
@@ -155,6 +156,15 @@ export class AuthService {
         slug: workspaces.slug,
         currencyCode: workspaces.currencyCode,
         subscriptionTier: workspaces.subscriptionTier,
+        industry: workspaces.industry,
+        country: workspaces.country,
+        city: workspaces.city,
+        timezone: workspaces.timezone,
+        businessEmail: workspaces.businessEmail,
+        phone: workspaces.phone,
+        address: workspaces.address,
+        logoUrl: workspaces.logoUrl,
+        taxId: workspaces.taxId,
         role: workspaceMembers.role,
         permissionsOverride: workspaceMembers.permissionsOverride,
         joinedAt: workspaceMembers.invitedAt,
@@ -239,6 +249,14 @@ export class AuthService {
             name: wsName,
             slug: slugifyWorkspaceName(wsName),
             currencyCode: input.currencyCode,
+            industry: input.industry ?? null,
+            country: input.country ?? null,
+            city: input.city ?? null,
+            timezone: resolveTimezoneFromLocation({
+              country: input.country,
+              city: input.city,
+              fallbackTimezone: input.timezone,
+            }),
           })
           .returning();
 

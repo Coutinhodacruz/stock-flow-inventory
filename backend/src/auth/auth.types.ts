@@ -21,6 +21,15 @@ export interface WorkspaceRequestContext {
     slug: string;
     currencyCode: string;
     subscriptionTier: "STARTER" | "GROWTH" | "PRO";
+    industry: string | null;
+    country: string | null;
+    city: string | null;
+    timezone: string;
+    businessEmail: string | null;
+    phone: string | null;
+    address: string | null;
+    logoUrl: string | null;
+    taxId: string | null;
   };
 }
 

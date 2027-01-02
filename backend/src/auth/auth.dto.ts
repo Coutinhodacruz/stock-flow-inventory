@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isValidIanaTimezone } from "../workspaces/timezone.util.js";
 
 export const registerSchema = z.object({
   email: z.string().trim().email("Must be a valid email address"),
@@ -23,6 +24,34 @@ export const registerSchema = z.object({
     .length(3, "Currency code must be a 3-letter ISO code (e.g. NGN, USD)")
     .transform((v) => v.toUpperCase())
     .default("NGN"),
+  industry: z
+    .string()
+    .trim()
+    .min(2, "Industry must be at least 2 characters")
+    .max(80)
+    .optional(),
+  country: z
+    .string()
+    .trim()
+    .min(2, "Country must be at least 2 characters")
+    .max(80)
+    .optional(),
+  city: z
+    .string()
+    .trim()
+    .min(2, "City must be at least 2 characters")
+    .max(80)
+    .optional(),
+  timezone: z
+    .string()
+    .trim()
+    .min(2)
+    .max(64)
+    .refine(
+      isValidIanaTimezone,
+      "Must be a valid IANA timezone (e.g. Africa/Lagos, America/New_York)",
+    )
+    .optional(),
 });
 
 export type RegisterInput = z.infer<typeof registerSchema>;

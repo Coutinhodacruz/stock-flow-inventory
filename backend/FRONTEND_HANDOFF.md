@@ -80,7 +80,7 @@ You don't need to build a signup form first—call `POST /auth/demo` with an opt
 ### Standard Auth & Email Verification Endpoints
 | Endpoint | Request Body | Success Response |
 | --- | --- | --- |
-| `POST /auth/register` | `{ email, password (min 8), fullName, workspaceName?, currencyCode? ("NGN" \| "USD") }` | `201` `{ accessToken, user, workspaces, verificationEmailSent }` |
+| `POST /auth/register` | `{ email, password (min 8), fullName, workspaceName?, currencyCode? ("NGN" \| "USD"), industry?, country?, city?, timezone? }` | `201` `{ accessToken, user, workspaces, verificationEmailSent }` *(auto-derives IANA `timezone` from `country` + `city`)* |
 | `POST /auth/login` | `{ email, password }` | `200` `{ accessToken, user, workspaces }` *(returns `403` when `REQUIRE_EMAIL_VERIFICATION=true` and email is unverified)* |
 | `POST /auth/verify-email` | `{ token }` | `200` `{ verified: true, email, emailVerifiedAt }` *(single-use, 24h TTL)* |
 | `POST /auth/resend-verification` | `{ email }` | `200` `{ message }` *(anti-enumeration safe; 60s cooldown enforced internally)* |
@@ -178,9 +178,10 @@ const nextActions = ALLOWED_ORDER_TRANSITIONS[order.status]; // DRAFT -> ["CONFI
 | Method | Endpoint | Permission | Purpose |
 | --- | --- | --- | --- |
 | `GET` | `/workspaces` | Any auth | Populate workspace switcher (each workspace includes `permissions: Permission[]`) |
-| `POST` | `/workspaces` | Any auth | `{ name, currencyCode?: "NGN" \| "USD" }` |
+| `POST` | `/workspaces` | Any auth | `{ name, currencyCode?: "NGN" \| "USD", industry?, country?, city?, timezone?, businessEmail?, phone?, address?, logoUrl?, taxId? }` — matches `/onboarding`; server auto-derives IANA `timezone` from `country` + `city` (tip: pass `Intl.DateTimeFormat().resolvedOptions().timeZone` as an optional fallback for small towns) |
 | `GET` | `/workspaces/permissions/catalog` | Any auth | Full 22-permission screen catalog + `roleDefaults` matrix for building the Team Access checkboxes |
-| `GET` | `/workspaces/:workspaceId` | Member | Workspace metadata + `myRole` + resolved `myPermissions: Permission[]` |
+| `GET` | `/workspaces/:workspaceId` | Member | Workspace metadata + profile fields + `timezone` + `myRole` + resolved `myPermissions: Permission[]` |
+| `PATCH` | `/workspaces/:workspaceId` | `settings:manage` | Update `{ name?, industry?, country?, city?, timezone?, businessEmail?, phone?, address?, logoUrl?, taxId? }` *(automatically recomputes `timezone` when `country` or `city` changes unless `timezone` is explicitly passed; prints address/location/phone/tax ID on PDF Invoices & POs; `currencyCode` is locked after creation)* |
 | `GET` | `/workspaces/:workspaceId/members` | `team:read` | Team list (`memberId, userId, email, fullName, role, permissionsOverride, permissions, hasActivatedAccount`) |
 | `POST` | `/workspaces/:workspaceId/members` | `team:manage` | Invite `{ email, fullName?, role, permissionsOverride?: { grant?, revoke? } }` |
 | `PATCH` | `/workspaces/:workspaceId/members/:memberId` | `team:manage` | Update `{ role }` (backend blocks demoting last `ADMIN` with `400`) |

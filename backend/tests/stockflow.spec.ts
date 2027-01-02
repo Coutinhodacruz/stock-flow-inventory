@@ -24,6 +24,10 @@ import {
   ROLE_DEFAULT_PERMISSIONS,
   resolveEffectivePermissions,
 } from "../src/workspaces/permissions.js";
+import {
+  isValidIanaTimezone,
+  resolveTimezoneFromLocation,
+} from "../src/workspaces/timezone.util.js";
 
 // Valid minimal 1x1 transparent PNG
 const ONE_BY_ONE_PNG = Buffer.from(
@@ -186,6 +190,9 @@ describe("StockFlow Backend Core Unit Suite", () => {
     expect(OPENAPI_SPEC.paths).toHaveProperty("/auth/resend-verification");
     expect(OPENAPI_SPEC.paths).toHaveProperty("/auth/me/resend-verification");
     expect(OPENAPI_SPEC.paths).toHaveProperty("/workspaces/permissions/catalog");
+    expect(OPENAPI_SPEC.paths["/workspaces/{workspaceId}"]).toHaveProperty(
+      "patch",
+    );
     expect(OPENAPI_SPEC.paths).toHaveProperty(
       "/workspaces/{workspaceId}/members/{memberId}/permissions",
     );
@@ -254,5 +261,46 @@ describe("StockFlow Backend Core Unit Suite", () => {
     expect(email.html).toContain("&lt;script&gt;");
     expect(email.html).toContain("&quot;1&quot;");
     expect(email.text).toContain("24 hours");
+  });
+
+  it("validates IANA timezones and derives timezone from country and city", () => {
+    expect(isValidIanaTimezone("Africa/Lagos")).toBe(true);
+    expect(isValidIanaTimezone("America/Los_Angeles")).toBe(true);
+    expect(isValidIanaTimezone("Mars/Olympus_Mons")).toBe(false);
+
+    // Single-timezone country resolves directly regardless of city
+    expect(
+      resolveTimezoneFromLocation({ country: "Nigeria", city: "Abuja" }),
+    ).toBe("Africa/Lagos");
+    expect(
+      resolveTimezoneFromLocation({ country: "GH", city: "Kumasi" }),
+    ).toBe("Africa/Accra");
+
+    // Multi-timezone country resolves by city
+    expect(
+      resolveTimezoneFromLocation({
+        country: "United States",
+        city: "Los Angeles",
+      }),
+    ).toBe("America/Los_Angeles");
+    expect(
+      resolveTimezoneFromLocation({ country: "USA", city: "New York" }),
+    ).toBe("America/New_York");
+
+    // Unknown location uses valid browser fallback, else UTC
+    expect(
+      resolveTimezoneFromLocation({
+        country: "Atlantis",
+        city: "Poseidonia",
+        fallbackTimezone: "Europe/Berlin",
+      }),
+    ).toBe("Europe/Berlin");
+    expect(
+      resolveTimezoneFromLocation({
+        country: "Atlantis",
+        city: "Poseidonia",
+        fallbackTimezone: "Not/A_Zone",
+      }),
+    ).toBe("UTC");
   });
 });

@@ -20,6 +20,7 @@ async function main() {
   const managerEmail = `rbac.manager.${runId}@stockpulse.local`;
 
   let workspaceId: string | null = null;
+  let extraWorkspaceId: string | null = null;
   let adminUserId: string | null = null;
   let viewerUserId: string | null = null;
   let managerUserId: string | null = null;
@@ -382,10 +383,127 @@ async function main() {
       "Must block revoking team:manage from last member holding it",
     );
 
+    // 9. Workspace creation profile fields & PATCH /workspaces/:workspaceId (settings:manage)
     console.log(
-      "All Permission RBAC checks PASSED (Catalog, Default Boundaries, Custom Grant/Revoke Overrides, Margin Isolation & team:manage Lockout Guard)!",
+      "5) Verifying workspace profile fields (industry, country, city) & settings:manage guard...",
+    );
+    const createWsRes = await fetch(`${baseUrl}/workspaces`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${adminAuth.accessToken}`,
+      },
+      body: JSON.stringify({
+        name: "Abuja Branch Store",
+        currencyCode: "NGN",
+        industry: "Retail & ecommerce",
+        country: "Nigeria",
+        city: "Abuja",
+      }),
+    });
+    assert.equal(createWsRes.status, 201);
+    const createdWs = (await createWsRes.json()) as {
+      id: string;
+      industry: string | null;
+      country: string | null;
+      city: string | null;
+      timezone: string;
+      webhookSecret?: unknown;
+    };
+    extraWorkspaceId = createdWs.id;
+    assert.equal(createdWs.industry, "Retail & ecommerce");
+    assert.equal(createdWs.country, "Nigeria");
+    assert.equal(createdWs.city, "Abuja");
+    assert.equal(
+      createdWs.timezone,
+      "Africa/Lagos",
+      "Expected Nigeria/Abuja to auto-derive Africa/Lagos timezone",
+    );
+    assert.equal(
+      "webhookSecret" in createdWs,
+      false,
+      "webhookSecret must never be leaked in workspace responses",
+    );
+
+    // Changing country/city to US/Los Angeles auto-updates timezone to America/Los_Angeles
+    const patchUsRes = await fetch(`${baseUrl}/workspaces/${workspaceId}`, {
+      method: "PATCH",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${adminAuth.accessToken}`,
+      },
+      body: JSON.stringify({
+        country: "United States",
+        city: "Los Angeles",
+      }),
+    });
+    assert.equal(patchUsRes.status, 200);
+    const patchedUs = (await patchUsRes.json()) as { timezone: string };
+    assert.equal(patchedUs.timezone, "America/Los_Angeles");
+
+    const patchAdminRes = await fetch(`${baseUrl}/workspaces/${workspaceId}`, {
+      method: "PATCH",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${adminAuth.accessToken}`,
+      },
+      body: JSON.stringify({
+        industry: "Fashion & apparel",
+        country: "Nigeria",
+        city: "Lagos",
+        address: "10 Admiralty Way, Lekki",
+        phone: "+2348012345678",
+        taxId: "RC-998877",
+      }),
+    });
+    assert.equal(patchAdminRes.status, 200);
+    const patchedWs = (await patchAdminRes.json()) as {
+      industry: string | null;
+      country: string | null;
+      city: string | null;
+      timezone: string;
+      address: string | null;
+      phone: string | null;
+      taxId: string | null;
+      webhookSecret?: unknown;
+    };
+    assert.equal(patchedWs.industry, "Fashion & apparel");
+    assert.equal(patchedWs.country, "Nigeria");
+    assert.equal(patchedWs.city, "Lagos");
+    assert.equal(patchedWs.timezone, "Africa/Lagos");
+    assert.equal(patchedWs.address, "10 Admiralty Way, Lekki");
+    assert.equal(patchedWs.phone, "+2348012345678");
+    assert.equal(patchedWs.taxId, "RC-998877");
+    assert.equal("webhookSecret" in patchedWs, false);
+
+    // MANAGER and VIEWER lack settings:manage -> 403
+    const patchManagerRes = await fetch(`${baseUrl}/workspaces/${workspaceId}`, {
+      method: "PATCH",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${managerAuth.accessToken}`,
+      },
+      body: JSON.stringify({ city: "Kano" }),
+    });
+    assert.equal(patchManagerRes.status, 403);
+
+    const patchViewerRes = await fetch(`${baseUrl}/workspaces/${workspaceId}`, {
+      method: "PATCH",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${viewerAuth.accessToken}`,
+      },
+      body: JSON.stringify({ city: "Ibadan" }),
+    });
+    assert.equal(patchViewerRes.status, 403);
+
+    console.log(
+      "All Permission RBAC checks PASSED (Catalog, Default Boundaries, Custom Grant/Revoke Overrides, Margin Isolation, team:manage Lockout Guard & Workspace Settings RBAC)!",
     );
   } finally {
+    if (extraWorkspaceId) {
+      await db.delete(workspaces).where(eq(workspaces.id, extraWorkspaceId));
+    }
     if (workspaceId) {
       await db.delete(workspaces).where(eq(workspaces.id, workspaceId));
     }

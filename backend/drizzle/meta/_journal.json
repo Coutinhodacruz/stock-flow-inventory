@@ -43,6 +43,13 @@
       "when": 1798851180579,
       "tag": "0005_worthless_gwen_stacy",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798852228226,
+      "tag": "0006_wild_fabian_cortez",
+      "breakpoints": true
     }
   ]
 }
