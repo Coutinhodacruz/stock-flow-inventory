@@ -26,8 +26,8 @@ async function main() {
   let workspaceId: string | null = null;
 
   try {
-    // 1. Register user -> unverified, SHA-256 token stored (never plaintext)
-    console.log("1) Registering user & verifying SHA-256 token storage...");
+    // 1. Register user WITHOUT workspaceName -> unverified, 0 workspaces, nextStep: VERIFY_EMAIL
+    console.log("1) Step 1: Registering user (no workspace yet) & verifying SHA-256 token storage...");
     const regRes = await fetch(`${baseUrl}/auth/register`, {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -35,21 +35,42 @@ async function main() {
         email,
         password: "Password123!",
         fullName: "Verify Tester",
-        workspaceName: "Verify Test Store",
       }),
     });
     assert.equal(regRes.status, 201);
     const regBody = (await regRes.json()) as {
       accessToken: string;
       verificationEmailSent: boolean;
+      nextStep: string;
       user: { id: string; emailVerified: boolean; emailVerifiedAt: string | null };
       workspaces: Array<{ id: string }>;
     };
     userId = regBody.user.id;
-    workspaceId = regBody.workspaces[0].id;
     assert.equal(regBody.verificationEmailSent, true);
     assert.equal(regBody.user.emailVerified, false);
     assert.equal(regBody.user.emailVerifiedAt, null);
+    assert.equal(regBody.workspaces.length, 0);
+    assert.equal(regBody.nextStep, "VERIFY_EMAIL");
+
+    // 1b. Creating a workspace BEFORE verifying email MUST fail with 403 EMAIL_NOT_VERIFIED
+    const blockedWsRes = await fetch(`${baseUrl}/workspaces`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${regBody.accessToken}`,
+      },
+      body: JSON.stringify({
+        name: "Premature Store",
+        currencyCode: "NGN",
+      }),
+    });
+    assert.equal(
+      blockedWsRes.status,
+      403,
+      "Unverified user must NOT create a workspace before verifying email",
+    );
+    const blockedWsBody = (await blockedWsRes.json()) as { code?: string };
+    assert.equal(blockedWsBody.code, "EMAIL_NOT_VERIFIED");
 
     const firstEmail = emailService.getLastDevEmail(email);
     assert.ok(firstEmail, "Expected dev outbox email to be captured");
@@ -157,7 +178,7 @@ async function main() {
       .set({ expiresAt: originalExpiresAt })
       .where(eq(emailVerificationTokens.id, latestToken.id));
 
-    // Verify valid token -> 200
+    // Verify valid token -> 200 & nextStep: CREATE_WORKSPACE
     const verifyRes = await fetch(`${baseUrl}/auth/verify-email`, {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -168,21 +189,27 @@ async function main() {
       verified: boolean;
       email: string;
       emailVerifiedAt: string;
+      nextStep: string;
     };
     assert.equal(verifyBody.verified, true);
     assert.equal(verifyBody.email, email);
     assert.ok(verifyBody.emailVerifiedAt);
+    assert.equal(verifyBody.nextStep, "CREATE_WORKSPACE");
 
-    // 7. GET /auth/me reflects verified state
+    // 7. GET /auth/me reflects verified state & nextStep: CREATE_WORKSPACE
     const meRes = await fetch(`${baseUrl}/auth/me`, {
       headers: { authorization: `Bearer ${regBody.accessToken}` },
     });
     assert.equal(meRes.status, 200);
     const meBody = (await meRes.json()) as {
+      nextStep: string;
       user: { emailVerified: boolean; emailVerifiedAt: string | null };
+      workspaces: Array<{ id: string }>;
     };
     assert.equal(meBody.user.emailVerified, true);
     assert.ok(meBody.user.emailVerifiedAt);
+    assert.equal(meBody.workspaces.length, 0);
+    assert.equal(meBody.nextStep, "CREATE_WORKSPACE");
 
     // 8. Replaying already-used token fails (400)
     console.log("6) Testing single-use replay rejection & already-verified resend...");
@@ -202,8 +229,45 @@ async function main() {
     const alreadyBody = (await alreadyRes.json()) as { alreadyVerified: boolean };
     assert.equal(alreadyBody.alreadyVerified, true);
 
+    // 10. Step 3: Set up workspace now succeeds (201) & advances nextStep to DASHBOARD
+    console.log("7) Step 3: Creating workspace after email verification...");
+    const createWsRes = await fetch(`${baseUrl}/workspaces`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${regBody.accessToken}`,
+      },
+      body: JSON.stringify({
+        name: "Verify Test Store",
+        currencyCode: "NGN",
+        industry: "Retail & ecommerce",
+        country: "Nigeria",
+        city: "Lagos",
+      }),
+    });
+    assert.equal(createWsRes.status, 201);
+    const createdWs = (await createWsRes.json()) as {
+      id: string;
+      role: string;
+      timezone: string;
+    };
+    workspaceId = createdWs.id;
+    assert.equal(createdWs.role, "ADMIN");
+    assert.equal(createdWs.timezone, "Africa/Lagos");
+
+    const finalMeRes = await fetch(`${baseUrl}/auth/me`, {
+      headers: { authorization: `Bearer ${regBody.accessToken}` },
+    });
+    assert.equal(finalMeRes.status, 200);
+    const finalMeBody = (await finalMeRes.json()) as {
+      nextStep: string;
+      workspaces: Array<{ id: string }>;
+    };
+    assert.equal(finalMeBody.workspaces.length, 1);
+    assert.equal(finalMeBody.nextStep, "DASHBOARD");
+
     console.log(
-      "All Email Verification checks PASSED (SHA-256 Hashing, Cooldown, Token Rotation, Anti-Enumeration, Expiry & Single-Use Enforcement)!",
+      "All Email Verification & Onboarding Flow checks PASSED (Register -> Verify Email -> Create Workspace -> Dashboard, SHA-256 Hashing, Cooldown, Rotation, Anti-Enumeration, Expiry & Single-Use)!",
     );
   } finally {
     if (workspaceId) {

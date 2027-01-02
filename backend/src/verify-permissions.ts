@@ -383,10 +383,29 @@ async function main() {
       "Must block revoking team:manage from last member holding it",
     );
 
-    // 9. Workspace creation profile fields & PATCH /workspaces/:workspaceId (settings:manage)
+    // 9. Workspace creation requires verified email, then supports profile fields & PATCH /workspaces/:workspaceId (settings:manage)
     console.log(
-      "5) Verifying workspace profile fields (industry, country, city) & settings:manage guard...",
+      "5) Verifying verified-email gate, workspace profile fields (industry, country, city) & settings:manage guard...",
     );
+    const unverifiedWsRes = await fetch(`${baseUrl}/workspaces`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${adminAuth.accessToken}`,
+      },
+      body: JSON.stringify({ name: "Blocked Until Verified", currencyCode: "NGN" }),
+    });
+    assert.equal(
+      unverifiedWsRes.status,
+      403,
+      "Unverified user must get 403 when calling POST /workspaces",
+    );
+
+    await db
+      .update(users)
+      .set({ emailVerifiedAt: new Date() })
+      .where(eq(users.id, adminUserId));
+
     const createWsRes = await fetch(`${baseUrl}/workspaces`, {
       method: "POST",
       headers: {

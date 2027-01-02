@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  ForbiddenException,
   Get,
   Inject,
   Param,
@@ -46,6 +47,14 @@ export class WorkspacesController {
     @Body(new ZodValidationPipe(createWorkspaceSchema))
     body: CreateWorkspaceInput,
   ) {
+    if (!user.emailVerified) {
+      throw new ForbiddenException({
+        statusCode: 403,
+        code: "EMAIL_NOT_VERIFIED",
+        message:
+          "Please verify your email address before setting up a workspace.",
+      });
+    }
     return this.workspacesService.createWorkspace(user.id, body);
   }
 

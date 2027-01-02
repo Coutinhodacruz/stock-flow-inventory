@@ -114,6 +114,12 @@ export const OPENAPI_SPEC = {
         type: "string",
         enum: ["ADMIN", "MANAGER", "VIEWER"],
       },
+      OnboardingStep: {
+        type: "string",
+        enum: ["VERIFY_EMAIL", "CREATE_WORKSPACE", "DASHBOARD"],
+        description:
+          "Guides the frontend through Register -> Verify Email -> Set Up Workspace -> Dashboard.",
+      },
       Permission: {
         type: "string",
         enum: [
@@ -232,6 +238,7 @@ export const OPENAPI_SPEC = {
           accessToken: { type: "string" },
           user: ref("User"),
           workspaces: { type: "array", items: ref("WorkspaceSummary") },
+          nextStep: ref("OnboardingStep"),
         },
       },
       WorkspaceMember: {
@@ -512,8 +519,8 @@ export const OPENAPI_SPEC = {
     "/auth/register": {
       post: {
         tags: ["Auth"],
-        summary: "Register account & create initial workspace (ADMIN)",
-        description: "Rate-limited to 20 req/min per IP. Activates pre-invited email rows automatically.",
+        summary: "Step 1: Register account (returns nextStep: VERIFY_EMAIL)",
+        description: "Standard onboarding flow is **Register -> Verify Email -> Set Up Workspace (`POST /workspaces`)**. Omitting `workspaceName` returns `workspaces: []` and `nextStep: \"VERIFY_EMAIL\"`. Rate-limited to 20 req/min per IP.",
         requestBody: {
           required: true,
           content: jsonContent({
@@ -636,6 +643,7 @@ export const OPENAPI_SPEC = {
                 verified: { type: "boolean", example: true },
                 email: { type: "string", format: "email" },
                 emailVerifiedAt: { type: "string", format: "date-time" },
+                nextStep: ref("OnboardingStep"),
               },
             }),
           },
@@ -690,6 +698,7 @@ export const OPENAPI_SPEC = {
               properties: {
                 user: ref("User"),
                 workspaces: { type: "array", items: ref("WorkspaceSummary") },
+                nextStep: ref("OnboardingStep"),
               },
             }),
           },
@@ -729,7 +738,8 @@ export const OPENAPI_SPEC = {
     "/workspaces": {
       post: {
         tags: ["Workspaces"],
-        summary: "Create a new workspace (caller becomes ADMIN)",
+        summary: "Step 3: Create a new workspace (requires verified email; caller becomes ADMIN)",
+        description: "Rejects unverified accounts with `403` and `code: \"EMAIL_NOT_VERIFIED\"`. Automatically derives IANA `timezone` from `country` + `city`.",
         security: bearerSecurity,
         requestBody: {
           required: true,

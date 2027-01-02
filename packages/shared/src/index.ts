@@ -6,6 +6,13 @@
 export const WORKSPACE_ROLES = ["ADMIN", "MANAGER", "VIEWER"] as const;
 export type WorkspaceRole = (typeof WORKSPACE_ROLES)[number];
 
+export const ONBOARDING_STEPS = [
+  "VERIFY_EMAIL",
+  "CREATE_WORKSPACE",
+  "DASHBOARD",
+] as const;
+export type OnboardingStep = (typeof ONBOARDING_STEPS)[number];
+
 // ---------------------------------------------------------------------------
 // Fine-Grained Permission-Based RBAC (Role Defaults + Per-Member Overrides)
 // ---------------------------------------------------------------------------

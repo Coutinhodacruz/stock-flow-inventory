@@ -42,6 +42,20 @@ const RESEND_COOLDOWN_MS = 60_000;
 const GENERIC_RESEND_MESSAGE =
   "If an unverified account exists for that email, a verification link has been sent.";
 
+export type OnboardingStep =
+  | "VERIFY_EMAIL"
+  | "CREATE_WORKSPACE"
+  | "DASHBOARD";
+
+export function resolveOnboardingStep(params: {
+  emailVerified: boolean;
+  workspacesCount: number;
+}): OnboardingStep {
+  if (!params.emailVerified) return "VERIFY_EMAIL";
+  if (params.workspacesCount === 0) return "CREATE_WORKSPACE";
+  return "DASHBOARD";
+}
+
 // Pre-computed dummy scrypt hash equalizes login latency (~60ms) when an email does not exist,
 // preventing timing-based user enumeration attacks.
 const DUMMY_PASSWORD_HASHPromise = hashPassword(
@@ -238,8 +252,9 @@ export class AuthService {
         activeUser = created;
       }
 
-      // Create an initial workspace unless an invited user omitted workspaceName
-      const shouldCreateWorkspace = !existing || Boolean(input.workspaceName);
+      // Standard flow is Register -> Verify Email -> Create Workspace (POST /workspaces).
+      // Only create an initial workspace inline if the caller explicitly supplies `workspaceName`.
+      const shouldCreateWorkspace = Boolean(input.workspaceName);
       if (shouldCreateWorkspace) {
         const firstName = input.fullName.split(" ")[0] || "My";
         const wsName = input.workspaceName ?? `${firstName}'s Workspace`;
@@ -295,6 +310,10 @@ export class AuthService {
       },
       workspaces: userWorkspaces,
       verificationEmailSent,
+      nextStep: resolveOnboardingStep({
+        emailVerified: Boolean(userRecord.emailVerifiedAt),
+        workspacesCount: userWorkspaces.length,
+      }),
     };
   }
 
@@ -343,6 +362,10 @@ export class AuthService {
         emailVerifiedAt: user.emailVerifiedAt,
       },
       workspaces: userWorkspaces,
+      nextStep: resolveOnboardingStep({
+        emailVerified: Boolean(user.emailVerifiedAt),
+        workspacesCount: userWorkspaces.length,
+      }),
     };
   }
 
@@ -371,6 +394,10 @@ export class AuthService {
         emailVerified: Boolean(user.emailVerifiedAt),
       },
       workspaces: userWorkspaces,
+      nextStep: resolveOnboardingStep({
+        emailVerified: Boolean(user.emailVerifiedAt),
+        workspacesCount: userWorkspaces.length,
+      }),
     };
   }
 
@@ -378,7 +405,7 @@ export class AuthService {
     const tokenHash = hashVerificationToken(input.token);
     const now = new Date();
 
-    return this.db.transaction(async (tx) => {
+    const verifiedResult = await this.db.transaction(async (tx) => {
       const [row] = await tx
         .select({
           tokenId: emailVerificationTokens.id,
@@ -417,11 +444,22 @@ export class AuthService {
         .where(eq(users.id, row.userId));
 
       return {
-        verified: true,
+        userId: row.userId,
         email: row.userEmail,
         emailVerifiedAt,
       };
     });
+
+    const userWorkspaces = await this.listUserWorkspaces(verifiedResult.userId);
+    return {
+      verified: true,
+      email: verifiedResult.email,
+      emailVerifiedAt: verifiedResult.emailVerifiedAt,
+      nextStep: resolveOnboardingStep({
+        emailVerified: true,
+        workspacesCount: userWorkspaces.length,
+      }),
+    };
   }
 
   async resendVerificationByEmail(input: ResendVerificationInput) {

@@ -77,15 +77,22 @@ You don't need to build a signup form first—call `POST /auth/demo` with an opt
 }
 ```
 
-### Standard Auth & Email Verification Endpoints
+### Standard Auth & 3-Step Onboarding Flow
+
+StockPulse enforces this exact sequence (returned on `/auth/register`, `/auth/login`, `/auth/verify-email`, and `/auth/me` as **`nextStep`**):
+
+1. **Step 1 — Register (`POST /auth/register`, omit `workspaceName`):** Returns `{ accessToken, user, workspaces: [], verificationEmailSent, nextStep: "VERIFY_EMAIL" }`. Route the user to a **"Check your email"** screen.
+2. **Step 2 — Verify Email (`POST /auth/verify-email` with `{ token }`):** Returns `{ verified: true, email, emailVerifiedAt, nextStep: "CREATE_WORKSPACE" }`. Route the user to **`/onboarding`** (Set Up Workspace).
+3. **Step 3 — Set Up Workspace (`POST /workspaces`):** Calling this before email verification returns **`403 Forbidden`** with `{ code: "EMAIL_NOT_VERIFIED" }`. Once verified, submitting `{ name, currencyCode, industry, country, city }` creates the workspace, auto-derives IANA `timezone`, and moves the user to **`/dashboard`**.
+
 | Endpoint | Request Body | Success Response |
 | --- | --- | --- |
-| `POST /auth/register` | `{ email, password (min 8), fullName, workspaceName?, currencyCode? ("NGN" \| "USD"), industry?, country?, city?, timezone? }` | `201` `{ accessToken, user, workspaces, verificationEmailSent }` *(auto-derives IANA `timezone` from `country` + `city`)* |
-| `POST /auth/login` | `{ email, password }` | `200` `{ accessToken, user, workspaces }` *(returns `403` when `REQUIRE_EMAIL_VERIFICATION=true` and email is unverified)* |
-| `POST /auth/verify-email` | `{ token }` | `200` `{ verified: true, email, emailVerifiedAt }` *(single-use, 24h TTL)* |
+| `POST /auth/register` | `{ email, password (min 8), fullName, workspaceName?, currencyCode? ("NGN" \| "USD"), industry?, country?, city?, timezone? }` | `201` `{ accessToken, user, workspaces, verificationEmailSent, nextStep }` *(omit `workspaceName` to defer workspace setup until after verification)* |
+| `POST /auth/login` | `{ email, password }` | `200` `{ accessToken, user, workspaces, nextStep }` *(returns `403` when `REQUIRE_EMAIL_VERIFICATION=true` and email is unverified)* |
+| `POST /auth/verify-email` | `{ token }` | `200` `{ verified: true, email, emailVerifiedAt, nextStep }` *(single-use, 24h TTL)* |
 | `POST /auth/resend-verification` | `{ email }` | `200` `{ message }` *(anti-enumeration safe; 60s cooldown enforced internally)* |
 | `POST /auth/me/resend-verification` | *(Bearer token)* | `200` `{ alreadyVerified, sent, provider?, message }` *(or `429` during 60s cooldown)* |
-| `GET /auth/me` | *(Bearer token)* | `200` `{ user, workspaces }` *(includes `user.emailVerified` and `user.emailVerifiedAt`)* |
+| `GET /auth/me` | *(Bearer token)* | `200` `{ user, workspaces, nextStep }` *(includes `user.emailVerified` and `user.emailVerifiedAt`)* |
 
 > **Why `POST /auth/verify-email` instead of `GET`?**
 > Email security gateways and link previewers often pre-fetch `GET` links automatically, which would consume a single-use token before the user clicks it. Your Next.js page at **`/verify-email?token=<rawToken>`** should read the query param and submit it with `POST /auth/verify-email` (`{ token }`).
